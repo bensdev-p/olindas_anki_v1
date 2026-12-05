@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+src/block_sim/user_files/
+src/block_sim/meta.json

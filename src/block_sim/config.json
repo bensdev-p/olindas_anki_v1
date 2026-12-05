@@ -1,0 +1,14 @@
+{
+  "reviewer_skin": false,
+  "toggle_shortcut": "Ctrl+Shift+B",
+  "test_shortcut": "Ctrl+Shift+T",
+  "block_size": 40,
+  "block_minutes": 60,
+  "timed_reviews": true,
+  "show_intervals": false,
+  "mcq_suggest_rating": true,
+  "grade_mode": "due_new",
+  "marked_correct_hard": true,
+  "allow_pause": true,
+  "prefs": {}
+}

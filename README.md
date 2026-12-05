@@ -1,0 +1,111 @@
+# Block Simulator: a USMLE-style exam mode for Anki
+
+Block Simulator turns Anki into something that feels like test day. It has two parts:
+
+1. **Test mode** works like a qbank, using your own multiple-choice questions. You build a timed or tutor test from the questions you pick, and take it in an interface modelled on the real exam: 40-item / 60-minute blocks, a navigator, Mark, strike-outs, highlighting, lab values, a calculator, and breaks between blocks. Afterwards you get a score breakdown and a full review with explanations. If you choose, the results also update Anki's spaced-repetition schedule.
+2. **Exam-style reviewer** shows your normal Anki reviews (AnKing or any other deck) inside the same exam interface. Cards come in blocks of 40 with a block timer and the same tools, and you can look back at earlier cards without regrading them.
+
+It includes **32 original practice vignettes**, each with an explanation and an educational objective, so Test mode works straight away.
+
+> Not affiliated with or endorsed by the NBME, FSMB, USMLE, UWorld or AnKing. "USMLE-style" describes the format.
+
+---
+
+## Install (about 1 minute)
+
+1. In Anki choose **File → Create Backup**. This is always a good habit before adding an add-on.
+2. Download **[`dist/block_sim-1.0.0.ankiaddon`](dist/block_sim-1.0.0.ankiaddon)** from this repository.
+3. Double-click the file, or in Anki go to **Tools → Add-ons → Install from file…** and choose it.
+4. Restart Anki. You'll find a new **Tools → Block Simulator** menu.
+
+Tested on Anki desktop **26.09.5** (current) and **25.09**, using automated end-to-end tests that run inside real Anki. Requires the v3 scheduler, which is the default in all current versions.
+
+## Quick start
+
+| What | How |
+|---|---|
+| Try Test mode | **Tools → Block Simulator → Test mode** (Ctrl+Shift+T), then click **Import starter questions**, then **Start test** |
+| Use the exam interface for normal reviews | **Tools → Block Simulator → Exam-style reviewer** (Ctrl+Shift+B), then study any deck as usual |
+| Back to Anki's normal reviewer | Click **Normal reviewer** at the bottom right, or untick the menu item |
+
+### Test mode
+- **Timed (exam)**: a countdown per block, and no feedback until the block ends, as on test day. **Tutor**: the answer and explanation appear after each question.
+- **Exam formats**: *Step 1* (40 items / 60 min, 7 blocks), *Step 2 CK* (40 / 60, 8 blocks), *Step 3 day 1* (39 / 60, 6 blocks), *Shelf* (110 items / 165 min), or *Custom*. Multi-block tests share a **break-time pool** between blocks, as on test day.
+- **Question pool**: Unused, Incorrect, Marked or Correct. You can also turn on **Due in Anki today first**, so a block also counts as your spaced-repetition reviews.
+- **Subjects & systems** filter built from your tags, plus a deck filter.
+- **End Block** warns you about unanswered and marked items. **Suspend** saves the test so you can resume it later. If the window is closed mid-test, the test is saved automatically.
+- **Results** show the score, incorrect and omitted counts, average time per item, an item table, and a per-subject breakdown. You can review all items, only incorrect and omitted ones, only marked ones, or only correct ones.
+- **Performance by subject** across all tests (first attempts only).
+- **Anki scheduling** (Settings): by default, cards in a test that are **new or due today** are graded: correct → Good, incorrect or omitted → Again, and correct-but-marked → Hard, because a marked item was probably a guess. You can also grade every card, or never change scheduling.
+
+### Exam-style reviewer (any deck)
+- Shows "Item 12 of 40 · Block 3", a navigator coloured by rating, and a 60-minute block countdown. The timer is display-only and never grades or skips a card.
+- **Previous** lets you look at earlier cards in the block read-only. Pressing a rating key there never grades anything.
+- **Mark** uses Anki's own *marked* tag, so marked cards are searchable in the Browser.
+- **Notes** are saved per card. Highlights made on the question carry over to the answer side.
+- After each block of 40 you get a summary (Again / Hard / Good / Easy counts and time), and the next block's timer starts when you continue.
+- With **Block Sim MCQ** cards, pressing A–J or 1–9 picks a choice. After you reveal the answer, **Again** (wrong) or **Good** (right) is pre-selected, so Space does the right thing.
+
+### Tools in both modes
+| Tool | Shortcut | Notes |
+|---|---|---|
+| Lab Values | Alt+L | Serum · Cerebrospinal · Blood · Urine & BMI tabs, search with highlighting, SI-unit toggle, a **Formulas** tab, resizable side panel |
+| Calculator | Alt+C | Keyboard input, memory, √, x², ^, %, history, plus **unit conversions** (glucose, creatinine, BUN, Ca, Mg, phosphate, lipids, bilirubin, Hb, mm Hg↔kPa, lb↔kg, in↔cm, °F↔°C) |
+| Notes | Alt+T | Per question |
+| Mark | Alt+M | |
+| Previous / Next | ← → (Test mode), Alt+P / Alt+N | |
+| Answer choice | A–J or 1–9 (Test mode) | Right-click a choice (or Alt+click) to **strike it out** |
+| Highlight | Select text | Yellow by default. Click a highlight to change its colour, strike it out, or remove it. Alt+select strikes text out |
+| Reverse Color / Text Zoom | toolbar | Remembered between sessions |
+
+## Adding your own questions
+
+Test mode uses the **Block Sim MCQ** note type, which is created automatically. Its fields are:
+
+| Field | Content |
+|---|---|
+| Question | Vignette and question stem. Images and tables are fine |
+| Choices | One choice per line. "A." / "B)" labels are optional. Names like *E. coli* are safe, because a prefix is only stripped when every line is labelled in order |
+| Answer | The correct letter, e.g. `C` |
+| Explanation | Shown after answering |
+| Objective | Optional "educational objective" take-away |
+| Source | Optional |
+
+You can add questions one at a time with Anki's **Add** window, or in bulk with **File → Import** using a CSV like [`templates/questions_template.csv`](templates/questions_template.csv). Choose the *Block Sim MCQ* note type and map the last column to Tags. Tags such as `Cardiology Pharmacology` power the subject filter.
+
+These cards also work **on AnkiMobile and AnkiDroid** without the add-on, because the card template itself is interactive: tap a choice, then show the answer to see correct and incorrect.
+
+## How this improves on Exam Block Reviewer
+
+[Exam Block Reviewer](https://github.com/timmyar/exam-block-reviewer) is a good free add-on that puts Anki reviews in an exam-style layout. Block Simulator keeps that idea (the exam-style reviewer above) and adds the following:
+
+| | Exam Block Reviewer 1.1.1 | Block Simulator |
+|---|---|---|
+| Real one-best-answer questions with choices, strike-outs and explanations | – | ✓ (note type + Test mode) |
+| Timed exam with **no feedback until block end**, then full review | – (you see every answer) | ✓ |
+| Test-day formats (40/60 blocks, multi-block with break pool, shelf pace) | 20-card blocks, 30 min by default | ✓ Step 1 / 2 CK / 3 / Shelf presets |
+| qbank-style pools (unused / incorrect / marked / correct), subject filter, per-subject performance | – | ✓ |
+| Lab values | 48 rows, **off by default**, no bilirubin, phosphorus, uric acid, LDH, INR or ABG | **145 rows on by default**, matching the exam-sheet layout (Serum / CSF / Blood / Urine & BMI), all exam-sheet analytes, SI computed from documented factors, clearly-badged *extra* clinical values, Formulas tab |
+| Results update Anki scheduling | n/a | Optional, configurable, a single undo step for short tests |
+| Works on mobile | – | MCQ cards: ✓ |
+| Anki versions | 26.09.4–26.09.5 only | Tested on 25.09 and 26.09.5 |
+
+## Accuracy notes (please read)
+
+- **Lab values**: the exam-table rows follow the adult reference ranges used on USMLE-style lab sheets. Every SI value is *computed* from the conventional value using a documented conversion factor (`labs_data.py`), and `tests/test_units.py` checks them against standard SI ranges. NBME occasionally revises its sheet, so before test day compare the values with the **official NBME table** (linked at the bottom of the Lab Values panel). Rows badged **extra** (INR, BNP, lactate, B12, D-dimer…) are common clinical references that are *not* on the exam sheet.
+- **Starter questions** were written for this add-on to follow standard Step 1 / Step 2 CK teaching. They are study material, not clinical guidance.
+
+## Privacy & safety
+- No network access, accounts or tracking. The only link is the official NBME lab page, which opens in your browser when you click it.
+- Test history, notes and per-question status are stored locally per profile in the add-on's `user_files` folder. They are never written to the collection and don't sync through AnkiWeb.
+- Anki's scheduling changes only through its official scheduler API. That happens when you rate a card, or when a test ends if you have that setting on.
+
+## For developers
+```bash
+python3 tests/test_units.py        # lab data + parsing (no Anki needed)
+pip install "aqt[qt6]"             # then: end-to-end test inside real, headless Anki
+python3 tests/run_tests.py         # 43 checks (test mode, grading, reviewer skin, MCQ, shortcuts)
+python3 tools/build.py             # -> dist/block_sim-<version>.ankiaddon
+```
+
+License: MIT.
