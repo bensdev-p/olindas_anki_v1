@@ -49,7 +49,7 @@ Tested on Anki desktop **26.09.5** (current) and **25.09**, using automated end-
 ### Tools in both modes
 | Tool | Shortcut | Notes |
 |---|---|---|
-| Lab Values | Alt+L | Serum · Cerebrospinal · Blood · Urine & BMI tabs, search with highlighting, SI-unit toggle, a **Formulas** tab, resizable side panel |
+| Lab Values | Alt+L | Matches the official NBME sheet (April 2026), SI column included. Serum · Cerebrospinal · Blood · Urine & BMI tabs, search with highlighting, SI-unit toggle, a **Formulas** tab, resizable side panel |
 | Calculator | Alt+C | Keyboard input, memory, √, x², ^, %, history, plus **unit conversions** (glucose, creatinine, BUN, Ca, Mg, phosphate, lipids, bilirubin, Hb, mm Hg↔kPa, lb↔kg, in↔cm, °F↔°C) |
 | Notes | Alt+T | Per question |
 | Mark | Alt+M | |
@@ -85,14 +85,14 @@ These cards also work **on AnkiMobile and AnkiDroid** without the add-on, becaus
 | Timed exam with **no feedback until block end**, then full review | – (you see every answer) | ✓ |
 | Test-day formats (40/60 blocks, multi-block with break pool, shelf pace) | 20-card blocks, 30 min by default | ✓ Step 1 / 2 CK / 3 / Shelf presets |
 | qbank-style pools (unused / incorrect / marked / correct), subject filter, per-subject performance | – | ✓ |
-| Lab values | 48 rows, **off by default**, no bilirubin, phosphorus, uric acid, LDH, INR or ABG | **145 rows on by default**, matching the exam-sheet layout (Serum / CSF / Blood / Urine & BMI), all exam-sheet analytes, SI computed from documented factors, clearly-badged *extra* clinical values, Formulas tab |
+| Lab values | 48 rows, **off by default**, no bilirubin, phosphorus, uric acid, LDH, INR or ABG | **On by default**, every row of the current official NBME sheet (April 2026) with NBME's own SI values, plus clearly-badged *extra* clinical values and a Formulas tab |
 | Results update Anki scheduling | n/a | Optional, configurable, a single undo step for short tests |
 | Works on mobile | – | MCQ cards: ✓ |
 | Anki versions | 26.09.4–26.09.5 only | Tested on 25.09 and 26.09.5 |
 
 ## Accuracy notes (please read)
 
-- **Lab values**: the exam-table rows follow the adult reference ranges used on USMLE-style lab sheets. Every SI value is *computed* from the conventional value using a documented conversion factor (`labs_data.py`), and `tests/test_units.py` checks them against standard SI ranges. NBME occasionally revises its sheet, so before test day compare the values with the **official NBME table** (linked at the bottom of the Lab Values panel). Rows badged **extra** (INR, BNP, lactate, B12, D-dimer…) are common clinical references that are *not* on the exam sheet.
+- **Lab values**: every exam-table row was checked line by line against NBME's official *Laboratory Values* PDF (April 2026 revision), and both columns, including the SI values, are copied exactly as NBME prints them. `tests/test_units.py` locks in key rows so they can't drift. That check corrected lipase (13–60 U/L) and intact PTH (10–60 pg/mL), added troponin I and D-dimer, and moved bleeding time and thrombin time, which are not on the current sheet, to *extra* rows. Rows badged **extra** (INR, BNP, lactate, B12…) are common clinical references that are *not* on the exam sheet. If NBME publishes a new revision, the **official NBME table** (linked at the bottom of the Lab Values panel) takes precedence.
 - **Starter questions** were written for this add-on to follow standard Step 1 / Step 2 CK teaching. They are study material, not clinical guidance.
 
 ## Privacy & safety

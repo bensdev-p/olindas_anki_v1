@@ -63,8 +63,8 @@ def _about() -> None:
         "with a block timer, lab values, calculator, notes, highlighting and read-only look-back.</p>"
         "<p>Keyboard: Alt+L labs · Alt+C calculator · Alt+T notes · Alt+M mark · Alt+P / Alt+N previous / next. "
         "In Test mode A–J choose an answer, ← → move between items.</p>"
-        "<p>Lab values follow the adult reference ranges used on USMLE-style lab sheets; always verify against the "
-        "official NBME table.</p>",
+        "<p>Lab values and SI units match the official NBME Laboratory Values sheet (April 2026 revision). "
+        "If NBME revises it, the official table takes precedence.</p>",
         textFormat="rich", title="Block Simulator")
 
 

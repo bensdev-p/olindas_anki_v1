@@ -429,9 +429,9 @@
     var tools = el("div", { class: "bs-labs-tools" }, [search,
       el("label", { title: "Show SI reference intervals" }, [si, "SI units"]),
       el("label", { title: "Show common clinical values that are not on the exam lab sheet" }, [ex, "Extras"])]);
-    var foot = el("div", { class: "bs-labs-foot", html: "Adult reference ranges as used on USMLE-style lab sheets; rows marked " +
-      "<b>extra</b> are common clinical values not on the exam sheet. Always verify against the " +
-      "<a id='bs-official'>official NBME table</a>." });
+    var foot = el("div", { class: "bs-labs-foot", html: "Values and SI units as printed on the <span class='bs-rev'>NBME lab sheet</span>; rows marked " +
+      "<b>extra</b> are common clinical values not on the exam sheet. If NBME revises it, the " +
+      "<a id='bs-official'>official NBME table</a> takes precedence." });
     var resize = el("div", { class: "bs-side-resize", title: "Drag to resize" });
     var head = el("div", { class: "bs-panel-head" }, [el("span", { text: "Lab Values" }),
       el("button", { class: "bs-x", "aria-label": "Close lab values", html: "&times;", onclick: closeSide })]);
@@ -454,7 +454,10 @@
   var sideEl = null;
   function openSide() {
     if (!sideEl) return;
-    if (!labs.data) call("labs").then(function (d) { labs.data = d; if (labs.rerender) labs.rerender(); });
+    if (!labs.data) call("labs").then(function (d) {
+      labs.data = d; if (labs.rerender) labs.rerender();
+      var rv = document.querySelector(".bs-labs-foot .bs-rev"); if (rv && d && d.revision) rv.textContent = d.revision;
+    });
     sideEl.classList.add("bs-open"); refreshToolStates();
     setTimeout(function () { labs.focus && labs.focus(); }, 30);
   }

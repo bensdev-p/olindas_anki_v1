@@ -40,30 +40,45 @@ for sec in d["sections"]:
             lo, hi = float(m.group(1).replace(",", "")), float(m.group(2).replace(",", ""))
             ok(lo <= hi, f"ordered range {r['t']}: {r['c']}")
 ok(rows >= 120, f"at least 120 lab rows (got {rows})")
-# spot-check computed SI values against standard textbook SI ranges
-def si(test):
-    for sec in d["sections"]:
-        for r in sec["rows"]:
-            if r.get("t") == test:
-                return r["s"]
-expect = {
-    "Creatinine": "53–106 µmol/L",
-    "Calcium, total": "2.10–2.54 mmol/L",
-    "Glucose, fasting": "3.9–5.6 mmol/L",
-    "Bilirubin, total": "2–17 µmol/L",
-    "Free T₄": "11.6–21.9 pmol/L",
-    "Hemoglobin, male": "135–175 g/L",
-    "PCO₂": "4.4–6.0 kPa",
+
+# Exam rows must match the official NBME sheet (April 2026) exactly, SI column included.
+rowmap = {}
+for sec in d["sections"]:
+    for r in sec["rows"]:
+        if "t" in r and not r["x"]:
+            rowmap.setdefault(r["t"], r)
+SHEET = {
+    "Sodium (Na⁺)": ("136–146 mEq/L", "136–146 mmol/L"),
+    "Potassium (K⁺)": ("3.5–5.0 mEq/L", "3.5–5.0 mmol/L"),
+    "Bicarbonate (HCO₃⁻)": ("22–28 mEq/L", "22–28 mmol/L"),
+    "Urea nitrogen (BUN)": ("7–18 mg/dL", "2.5–6.4 mmol/L"),
+    "Creatinine": ("0.6–1.2 mg/dL", "53–106 µmol/L"),
+    "Glucose, fasting": ("70–100 mg/dL", "3.8–5.6 mmol/L"),
+    "Calcium": ("8.4–10.2 mg/dL", "2.1–2.6 mmol/L"),
+    "Magnesium (Mg²⁺)": ("1.5–2.0 mg/dL", "0.75–1.0 mmol/L"),
+    "Phosphorus (inorganic)": ("3.0–4.5 mg/dL", "1.0–1.5 mmol/L"),
+    "Lipase": ("13–60 U/L", "13–60 U/L"),
+    "Troponin I": ("≤ 0.04 ng/mL", "≤ 0.04 µg/L"),
+    "Intact PTH": ("10–60 pg/mL", "10–60 ng/L"),
+    "Free T₄": ("0.9–1.7 ng/dL", "12.0–21.9 pmol/L"),
+    "TSH": ("0.4–4.0 µU/mL", "0.4–4.0 mIU/L"),
+    "PCO₂": ("33–45 mm Hg", "4.4–5.9 kPa"),
+    "Hemoglobin, male": ("13.5–17.5 g/dL", "135–175 g/L"),
+    "Mean corpuscular volume (MCV)": ("80–100 µm³", "80–100 fL"),
+    "Leukocyte count (WBC)": ("4,500–11,000/mm³", "4.5–11.0 × 10⁹/L"),
+    "Platelet count": ("150,000–400,000/mm³", "150–400 × 10⁹/L"),
+    "Prothrombin time (PT)": ("11–15 seconds", "11–15 seconds"),
+    "D-dimer": ("≤ 250 ng/mL", "≤ 1.4 nmol/L"),
+    "Hemoglobin A1c": ("≤ 6%", "≤ 42 mmol/mol"),
+    "Oxalate": ("8–40 µg/mL", "90–445 µmol/L"),
 }
-for t, v in expect.items():
-    ok(si(t) == v, f"SI for {t}: {si(t)!r} != {v!r}")
-# exam-sheet values that students must know cold
-conv = {r["t"]: r["c"] for s in d["sections"] for r in s["rows"] if "t" in r}
-for t, v in {"Sodium (Na⁺)": "136–146 mEq/L", "Potassium (K⁺)": "3.5–5.0 mEq/L", "Bicarbonate (HCO₃⁻)": "22–28 mEq/L",
-             "Urea nitrogen (BUN)": "7–18 mg/dL", "Calcium, total": "8.4–10.2 mg/dL", "Platelet count": "150,000–400,000/mm³",
-             "Mean corpuscular volume (MCV)": "80–100 µm³", "Prothrombin time (PT)": "11–15 seconds",
-             "Leukocyte count": "4,500–11,000/mm³", "Thyroid-stimulating hormone (TSH)": "0.4–4.0 µU/mL"}.items():
-    ok(conv.get(t) == v, f"{t}: {conv.get(t)!r} != {v!r}")
+for t, (c, si) in SHEET.items():
+    r = rowmap.get(t) or {}
+    ok((r.get("c"), r.get("s")) == (c, si), f"{t}: {(r.get('c'), r.get('s'))!r} != {(c, si)!r}")
+exam_rows = len(rowmap)
+ok(exam_rows >= 100, f"at least 100 exam-sheet rows (got {exam_rows})")
+for gone in ("Bleeding time (template)", "Thrombin time"):
+    ok(gone not in rowmap, f"{gone} is no longer on the NBME sheet; must be badged extra")
 
 # choice parsing
 ok(notetype.split_choices("A. E. coli<br>B. S. aureus<div>C) Listeria</div>") == ["E. coli", "S. aureus", "Listeria"], "labelled choices")
@@ -75,5 +90,5 @@ for i, q in enumerate(starter_questions.Q, 1):
     ch = notetype.split_choices("<br>".join(q["c"]))
     ok(len(ch) == len(q["c"]) and 0 <= notetype.answer_index(q["a"]) < len(ch), f"starter #{i} parses")
     ok(q["e"] and q["o"] and q["tags"], f"starter #{i} has explanation, objective, tags")
-print(f"{'OK' if not fails else str(fails) + ' failure(s)'} — {rows} lab rows, {len(starter_questions.Q)} starter questions")
+print(f"{'OK' if not fails else str(fails) + ' failure(s)'} — {rows} lab rows ({exam_rows} from the NBME sheet), {len(starter_questions.Q)} starter questions")
 sys.exit(1 if fails else 0)
