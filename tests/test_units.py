@@ -107,6 +107,12 @@ ok(ai_core.validate(dict(good, choices=["X"] * 5)) is None, "choices must differ
 body = ai_core.request_body([{"text": "Fact", "topics": ["Renal"]}])
 ok(body["model"] == "claude-opus-5-5" and body["fallbacks"] == "default" and body["output_config"]["format"]["type"] == "json_schema"
    and body["thinking"] == {"type": "adaptive"} and "temperature" not in body, "request body")
+import collections, random as _r  # noqa: E401,E402
+lets = ai_core.answer_letters(40, _r.Random(7))
+ok(set(collections.Counter(lets).values()) == {8}, f"target answer letters balanced: {collections.Counter(lets)}")
+ok('answer_letter="' in body["messages"][0]["content"], "each card carries a target answer letter")
+ok("Intact PTH: 10–60 pg/mL" in body["system"] and "Lipase: 13–60 U/L" in body["system"] and "extra" not in body["system"].lower().split("<nbme_reference_ranges>")[1],
+   "system prompt includes NBME sheet ranges (exam rows only)")
 ok(ai_core.headers("k")["anthropic-beta"] == "server-side-fallback-2026-07-01", "fallback beta header")
 
 

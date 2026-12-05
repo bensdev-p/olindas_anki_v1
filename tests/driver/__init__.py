@@ -225,7 +225,7 @@ def scenario():
         n = body["messages"][0]["content"].count("<card index=")
         qs = []
         for i in range(1, n + 1):
-            usable = "Mnemonic only" not in body["messages"][0]["content"].split('<card index="%d">' % i)[1].split("</card>")[0]
+            usable = "Mnemonic only" not in body["messages"][0]["content"].split('<card index="%d"' % i)[1].split("</card>")[0]
             qs.append({"card": i, "usable": usable, "stem": "A 54-year-old man starts a new antihypertensive and develops a dry cough. Which drug?",
                        "choices": ["Amlodipine", "Hydrochlorothiazide", "Lisinopril", "Losartan", "Metoprolol"], "answer": "C",
                        "explanation": "<b>ACE inhibitors</b> raise bradykinin.<script>bad()</script>", "objective": "ACE inhibitors cause cough.",

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import random
 import re
 import time
 from typing import Any, Callable
@@ -35,13 +36,16 @@ applying what the card teaches in an exam-style vignette.
 
 For each card, in order:
 - Write a clinical vignette in NBME style: age and sex, presenting complaint, relevant history, examination \
-and, where useful, laboratory or imaging findings. Give lab values in conventional US units, consistent with \
-the NBME laboratory reference ranges. Prefer application questions (one or two reasoning steps from the \
+and, where useful, laboratory or imaging findings. Give lab values in conventional US units. Judge normal and \
+abnormal against the NBME reference ranges listed below. Do not print a reference range in the stem for an \
+analyte on that list (the student has the lab-values panel, as on test day); for an analyte not on it, you may \
+give the normal range in parentheses. Prefer application questions (one or two reasoning steps from the \
 findings to the answer) over pure recall. End with a clear lead-in such as "Which of the following is the \
 most likely diagnosis?" or "Which of the following is the most appropriate next step in management?".
 - Give exactly 5 answer options. They must be homogeneous (all diagnoses, all drugs, all mechanisms...), \
-plausible to a student who has not mastered the fact, and listed in alphabetical or logical order. Exactly one \
-is clearly best. No "all of the above", "none of the above" or combined options, and the correct option must \
+plausible to a student who has not mastered the fact, and listed in alphabetical order (or a natural numeric \
+order). Each card has an answer_letter: choose the options so that the correct one lands at that letter in \
+alphabetical order, so the correct letter varies the way it does on the real exam. Exactly one is clearly best. No "all of the above", "none of the above" or combined options, and the correct option must \
 not stand out by length or wording.
 - Accuracy matters more than anything else. Use only well-established facts from standard Step 1 and Step 2 CK \
 teaching. Treat the card as the source of the point being tested. If the card is ambiguous, appears to be \
@@ -55,6 +59,37 @@ findings, then one short line for each incorrect option saying why it is wrong, 
 - Objective: one sentence stating the take-away fact, as an "educational objective".
 - Choose the discipline and the organ system that best fit the question.
 """
+
+
+def lab_reference() -> str:
+    """The exam-sheet rows of the lab panel, as compact text for the system prompt."""
+    try:
+        from . import labs_data
+    except ImportError:  # running as a plain module in tests
+        import labs_data  # type: ignore
+    lines = []
+    for sec in labs_data.SECTIONS:
+        lines.append(f"[{sec['name']}]")
+        for r in sec["rows"]:
+            if "h" in r or r.get("x"):
+                continue
+            lines.append(f"{r['t']}: {r['c']}")
+    return "\n".join(lines)
+
+
+def system_prompt() -> str:
+    return SYSTEM_PROMPT + "\n<nbme_reference_ranges>\n" + lab_reference() + "\n</nbme_reference_ranges>\n"
+
+
+def answer_letters(n: int, rng: random.Random | None = None) -> list[str]:
+    """Balanced, shuffled target letters so correct answers don't cluster on one position."""
+    rng = rng or random.Random()
+    pool: list[str] = []
+    while len(pool) < n:
+        block = list(LETTERS)
+        rng.shuffle(block)
+        pool.extend(block)
+    return pool[:n]
 
 
 def schema() -> dict:
@@ -106,11 +141,12 @@ def parse_qids(text: str) -> list[str]:
     return out
 
 
-def user_message(cards: list[dict]) -> str:
+def user_message(cards: list[dict], letters: list[str] | None = None) -> str:
+    letters = letters or answer_letters(len(cards))
     parts = [f"Write one question for each of these {len(cards)} flashcards."]
     for i, c in enumerate(cards, 1):
         topics = ", ".join(c.get("topics") or [])
-        parts.append(f'<card index="{i}">\n<text>\n{c["text"]}\n</text>' + (f"\n<topics>{html.escape(topics)}</topics>" if topics else "")
+        parts.append(f'<card index="{i}" answer_letter="{letters[i - 1]}">\n<text>\n{c["text"]}\n</text>' + (f"\n<topics>{html.escape(topics)}</topics>" if topics else "")
                      + "\n</card>")
     return "\n\n".join(parts)
 
@@ -162,12 +198,12 @@ class ApiError(Exception):
         self.fatal = fatal  # stop the whole job (bad key, no credit...)
 
 
-def request_body(cards: list[dict]) -> dict:
+def request_body(cards: list[dict], letters: list[str] | None = None) -> dict:
     return {
         "model": MODEL,
         "max_tokens": 16000,
-        "system": SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": user_message(cards)}],
+        "system": system_prompt(),
+        "messages": [{"role": "user", "content": user_message(cards, letters)}],
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": schema()}},
         # On a safety decline, re-run on Anthropic's recommended fallback model instead of failing the batch.
