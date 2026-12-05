@@ -2,6 +2,7 @@
 
     python3 tests/test_units.py
 """
+import json
 import os
 import re
 import sys
@@ -90,5 +91,69 @@ for i, q in enumerate(starter_questions.Q, 1):
     ch = notetype.split_choices("<br>".join(q["c"]))
     ok(len(ch) == len(q["c"]) and 0 <= notetype.answer_index(q["a"]) < len(ch), f"starter #{i} parses")
     ok(q["e"] and q["o"] and q["tags"], f"starter #{i} has explanation, objective, tags")
+# ---------------------------------------------------------------- Claude question writer (no network)
+from block_sim import ai_core  # noqa: E402
+
+ok(ai_core.parse_qids("12345, 23456\n12345 QID: 7890") == ["12345", "23456", "7890"], "QID parsing")
+ok(ai_core.card_text("<style>x{}</style><div>Fact&nbsp;<b>one</b></div><script>alert(1)</script>[sound:a.mp3]") == "Fact one", "card text cleaned")
+ok(ai_core.clean_html("<b>ok</b><img src=x onerror=alert(1)><script>x</script>") == "<b>ok</b>&lt;img src=x onerror=alert(1)&gt;&lt;script&gt;x&lt;/script&gt;", "explanation HTML sanitised")
+good = {"card": 1, "usable": True, "stem": "A 24-year-old woman...", "choices": ["A. Alpha", "B. Beta", "C. Gamma", "D. Delta", "E. Epsilon"],
+        "answer": "c", "explanation": "Because.", "objective": "Learn it.", "discipline": "Pharmacology", "system": "Renal"}
+v = ai_core.validate(good)
+ok(v and v["choices"][0] == "Alpha" and v["answer"] == "C", f"valid question accepted, labels stripped: {v}")
+ok(ai_core.validate(dict(good, usable=False)) is None, "unusable card skipped")
+ok(ai_core.validate(dict(good, choices=good["choices"][:4])) is None, "needs exactly 5 choices")
+ok(ai_core.validate(dict(good, choices=["X"] * 5)) is None, "choices must differ")
+body = ai_core.request_body([{"text": "Fact", "topics": ["Renal"]}])
+ok(body["model"] == "claude-opus-5-5" and body["fallbacks"] == "default" and body["output_config"]["format"]["type"] == "json_schema"
+   and body["thinking"] == {"type": "adaptive"} and "temperature" not in body, "request body")
+ok(ai_core.headers("k")["anthropic-beta"] == "server-side-fallback-2026-07-01", "fallback beta header")
+
+
+class FakeResp:
+    def __init__(self, code, data, hdrs=None):
+        self.status_code, self._d, self.headers = code, data, hdrs or {}
+
+    def json(self):
+        return self._d
+
+
+def fake(seq):
+    calls = []
+
+    def post(url, h, b, t):
+        calls.append(b)
+        r = seq[min(len(calls) - 1, len(seq) - 1)]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return post, calls
+
+
+okmsg = {"stop_reason": "end_turn", "usage": {"input_tokens": 4000, "output_tokens": 6000},
+         "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": json.dumps({"questions": [good]})}]}
+ai_core.time.sleep = lambda s: None  # no real waiting in tests
+post, calls = fake([FakeResp(200, okmsg)])
+qs, usage = ai_core.call("k", [{"text": "t"}], post=post)
+ok(len(qs) == 1 and len(calls) == 1, "200 parsed")
+ok(abs(ai_core.cost_usd(usage) - 0.136) < 1e-6, f"cost estimate {ai_core.cost_usd(usage)}")
+post, calls = fake([FakeResp(529, {"error": {"message": "overloaded"}}), FakeResp(200, okmsg)])
+qs, _ = ai_core.call("k", [{"text": "t"}], post=post)
+ok(len(qs) == 1 and len(calls) == 2, "overloaded then retried")
+post, calls = fake([FakeResp(401, {"error": {"message": "invalid x-api-key"}})])
+try:
+    ai_core.call("k", [{"text": "t"}], post=post)
+    ok(False, "401 should raise")
+except ai_core.ApiError as e:
+    ok(e.fatal and "rejected" in str(e) and len(calls) == 1, "401 is fatal, not retried")
+post, _ = fake([FakeResp(200, {"stop_reason": "refusal", "content": [], "usage": {}})])
+ok(ai_core.call("k", [{"text": "t"}], post=post)[0] == [], "refusal yields no questions")
+post, calls = fake([ConnectionError("x")])
+try:
+    ai_core.call("k", [{"text": "t"}], post=post)
+    ok(False, "network error should raise")
+except ai_core.ApiError as e:
+    ok(not e.fatal and len(calls) == 4, "network errors retried then reported")
+
 print(f"{'OK' if not fails else str(fails) + ' failure(s)'} — {rows} lab rows ({exam_rows} from the NBME sheet), {len(starter_questions.Q)} starter questions")
 sys.exit(1 if fails else 0)

@@ -14,7 +14,7 @@ It includes **32 original practice vignettes**, each with an explanation and an 
 ## Install (about 1 minute)
 
 1. In Anki choose **File → Create Backup**. This is always a good habit before adding an add-on.
-2. Download **[`dist/block_sim-1.0.0.ankiaddon`](dist/block_sim-1.0.0.ankiaddon)** from this repository.
+2. Download **[`dist/block_sim-1.1.0.ankiaddon`](dist/block_sim-1.1.0.ankiaddon)** from this repository.
 3. Double-click the file, or in Anki go to **Tools → Add-ons → Install from file…** and choose it.
 4. Restart Anki. You'll find a new **Tools → Block Simulator** menu.
 
@@ -37,6 +37,20 @@ Tested on Anki desktop **26.09.5** (current) and **25.09**, using automated end-
 - **Results** show the score, incorrect and omitted counts, average time per item, an item table, and a per-subject breakdown. You can review all items, only incorrect and omitted ones, only marked ones, or only correct ones.
 - **Performance by subject** across all tests (first attempts only).
 - **Anki scheduling** (Settings): by default, cards in a test that are **new or due today** are graded: correct → Good, incorrect or omitted → Again, and correct-but-marked → Hard, because a marked item was probably a guess. You can also grade every card, or never change scheduling.
+
+### Write questions with Claude (optional, uses your own API key)
+In Test mode, the **Write questions with Claude** panel turns Anki cards into new exam-style questions and starts a test with them. Each question has a vignette, 5 choices, the answer, an explanation of every option and an educational objective. Choose the cards in one of three ways:
+- **UWorld QIDs**: paste the question IDs from a UWorld block (for example the ones you missed). The add-on finds the **AnKing** cards tagged with those QIDs (`…::#UWorld::…::<QID>`).
+- **Missed in Anki**: cards you pressed Again on in the last N days.
+- **Anki search**: any Browser search, such as `deck:current is:due`.
+
+How it works and what to expect:
+- The questions are **original**. UWorld doesn't let you export its questions, so Claude writes new ones from the facts on your cards; it doesn't try to recreate UWorld items.
+- Questions are saved in the deck *Block Simulator::AI Questions*, tagged by discipline, system and QID. After that they behave like any other question: they join the Unused / Incorrect / Marked pools and their stats count toward performance. A card that already has a question is reused, so you never pay twice.
+- Cards that can't support a fair question (a bare mnemonic, an ambiguous or doubtful fact) are skipped rather than guessed.
+- **Cost**: it uses Claude Opus 5.5 billed to your Anthropic API account, roughly **3–6¢ per question**. The panel shows an estimate before you start and the running cost while it works.
+- **Setup**: create an API key in the [Claude Console](https://console.anthropic.com/settings/keys). This is separate from a Claude.ai subscription. Then click **Add API key** on the panel. The key is stored only on this computer, in the add-on's `user_files` folder.
+- **Accuracy**: AI-written questions are usually right, but not always. Every question says it was AI-written, and **Tutor** mode is a good way to check explanations as you go.
 
 ### Exam-style reviewer (any deck)
 - Shows "Item 12 of 40 · Block 3", a navigator coloured by rating, and a 60-minute block countdown. The timer is display-only and never grades or skips a card.
@@ -86,6 +100,7 @@ These cards also work **on AnkiMobile and AnkiDroid** without the add-on, becaus
 | Test-day formats (40/60 blocks, multi-block with break pool, shelf pace) | 20-card blocks, 30 min by default | ✓ Step 1 / 2 CK / 3 / Shelf presets |
 | qbank-style pools (unused / incorrect / marked / correct), subject filter, per-subject performance | – | ✓ |
 | Lab values | 48 rows, **off by default**, no bilirubin, phosphorus, uric acid, LDH, INR or ABG | **On by default**, every row of the current official NBME sheet (April 2026) with NBME's own SI values, plus clearly-badged *extra* clinical values and a Formulas tab |
+| Turn your AnKing cards / UWorld QIDs into new practice questions | – | ✓ (optional, your Claude API key) |
 | Results update Anki scheduling | n/a | Optional, configurable, a single undo step for short tests |
 | Works on mobile | – | MCQ cards: ✓ |
 | Anki versions | 26.09.4–26.09.5 only | Tested on 25.09 and 26.09.5 |
@@ -96,7 +111,8 @@ These cards also work **on AnkiMobile and AnkiDroid** without the add-on, becaus
 - **Starter questions** were written for this add-on to follow standard Step 1 / Step 2 CK teaching. They are study material, not clinical guidance.
 
 ## Privacy & safety
-- No network access, accounts or tracking. The only link is the official NBME lab page, which opens in your browser when you click it.
+- No accounts or tracking. Without the Claude feature, the add-on makes no network requests; the only link is the official NBME lab page, which opens in your browser.
+- **Write questions with Claude** is off until you add an API key. When you use it, the text of the selected cards (no images, no review history) is sent to Anthropic's API, and nothing else.
 - Test history, notes and per-question status are stored locally per profile in the add-on's `user_files` folder. They are never written to the collection and don't sync through AnkiWeb.
 - Anki's scheduling changes only through its official scheduler API. That happens when you rate a card, or when a test ends if you have that setting on.
 
@@ -104,7 +120,7 @@ These cards also work **on AnkiMobile and AnkiDroid** without the add-on, becaus
 ```bash
 python3 tests/test_units.py        # lab data + parsing (no Anki needed)
 pip install "aqt[qt6]"             # then: end-to-end test inside real, headless Anki
-python3 tests/run_tests.py         # 43 checks (test mode, grading, reviewer skin, MCQ, shortcuts)
+python3 tests/run_tests.py         # 55 checks (test mode, grading, Claude writer with a faked API, reviewer skin, MCQ, shortcuts)
 python3 tools/build.py             # -> dist/block_sim-<version>.ankiaddon
 ```
 

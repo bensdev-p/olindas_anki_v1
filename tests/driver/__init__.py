@@ -198,6 +198,94 @@ def scenario():
     win.close()
     yield ("wait", 500)
 
+    # ---------------------------------------------------------------- Claude question writer (API faked)
+    from block_sim import ai_gen
+    basic = col.models.by_name("Basic")
+    src_nids = []
+    for front, tags in (("Lisinopril causes dry cough via bradykinin", ["#AK_Step1_v12::#UWorld::Step::10432", "#AK_Step1_v12::#B&B::Pharm"]),
+                        ("Mnemonic only", ["#AK_Step1_v12::#UWorld::Step::20555"]),
+                        ("Same note twice", ["#AK_Step1_v12::#UWorld::Step::20555", "#AK_Step1_v12::#UWorld::Step::10432"]),
+                        ("Untagged card", [])):
+        nn = col.new_note(basic)
+        nn["Front"], nn["Back"] = front, "Back of " + front
+        nn.tags = tags
+        col.add_note(nn, col.decks.id("AnKing test"))
+        src_nids.append(nn.id)
+    sent = []
+
+    class Resp:
+        def __init__(self, code, data):
+            self.status_code, self._d, self.headers = code, data, {}
+
+        def json(self):
+            return self._d
+
+    def fake_post(url, hdrs, body, timeout):
+        sent.append(body)
+        n = body["messages"][0]["content"].count("<card index=")
+        qs = []
+        for i in range(1, n + 1):
+            usable = "Mnemonic only" not in body["messages"][0]["content"].split('<card index="%d">' % i)[1].split("</card>")[0]
+            qs.append({"card": i, "usable": usable, "stem": "A 54-year-old man starts a new antihypertensive and develops a dry cough. Which drug?",
+                       "choices": ["Amlodipine", "Hydrochlorothiazide", "Lisinopril", "Losartan", "Metoprolol"], "answer": "C",
+                       "explanation": "<b>ACE inhibitors</b> raise bradykinin.<script>bad()</script>", "objective": "ACE inhibitors cause cough.",
+                       "discipline": "Pharmacology", "system": "Cardiovascular"})
+        return Resp(200, {"stop_reason": "end_turn", "usage": {"input_tokens": 3000, "output_tokens": 5000},
+                          "content": [{"type": "text", "text": json.dumps({"questions": qs})}]})
+
+    ai_gen.post_override = fake_post
+    ks = ai_gen.set_key("sk-ant-test-key-1234")
+    check("API key saved locally with masked hint", ks["set"] and ks["hint"] == "…1234" and "sk-ant" not in json.dumps(ks), ks)
+    exam.open_window()
+    win = exam._window
+    web = win.web
+    ok = yield ("until", web, "!!document.getElementById('bs-ai') && document.querySelector('#bs-ai h2 .bs-link2').textContent")
+    check("Claude panel shows saved key", ok == "API key …1234", ok)
+    yield ("js", web, "var t=document.querySelector('#bs-ai textarea');t.value='QIDs: 10432, 20555, 99999';t.dispatchEvent(new Event('input'));true")
+    info = yield ("until", web, "(document.querySelector('.bs-ai-info')||{}).textContent")
+    check("QID preview finds tagged AnKing cards and lists missing QIDs", info and "3 matching cards" in info and "99999" in info and "3 to write" in info, info)
+    yield ("js", web, click_text_js("button", "Write questions & start test"))
+    ok = yield ("until", web, "document.querySelector('.bs-modal .bs-panel-head') && document.querySelector('.bs-modal .bs-panel-head').textContent=='Questions ready' && document.querySelector('.bs-modal-body').textContent", 15000)
+    check("questions written in the background, unsuitable card skipped", ok and "2 new questions" in ok and "1 card skipped" in ok, ok)
+    check("one API request for the batch", len(sent) == 1 and sent[0]["model"] == "claude-opus-5-5", len(sent))
+    ai_nids = col.find_notes("tag:BlockSim_AI")
+    notes = [col.get_note(x) for x in ai_nids]
+    check("AI questions saved as Block Sim MCQ notes in their own deck", len(notes) == 2 and all(
+        notetype.is_mcq_notetype(n.note_type()) and col.decks.name(n.cards()[0].did) == ai_gen.AI_DECK for n in notes), len(notes))
+    check("AI notes tagged with QID and subject, source note recorded", any("BlockSim_QID::10432" in n.tags and "Pharmacology" in n.tags
+          and f"nid:{src_nids[0]}" in n["Source"] for n in notes), [n.tags for n in notes])
+    check("model HTML sanitised", all("<script" not in n["Explanation"] for n in notes))
+    shot(win, "11_ai_ready")
+    yield ("js", web, click_text_js(".bs-modal button", "Start test (2)"))
+    ok = yield ("until", web, "document.getElementById('bs-item') && document.getElementById('bs-item').textContent")
+    check("test starts with the new questions", ok == "Item 1 of 2", ok)
+    st = common.store()
+    newest = max(st.data["tests"].values(), key=lambda t: t.get("created") or 0)
+    check("test labelled as Claude-written", str(newest.get("label", "")).startswith("Claude"), newest.get("label"))
+    win.busy = None
+    win.close()
+    yield ("wait", 300)
+    pv = ai_gen.preview({"source": "qids", "qids": "10432 20555", "limit": 20})
+    check("already-written questions are reused (not paid for twice)", pv.get("reuse") == 2 and pv.get("new") == 1, pv)
+    # a rejected key stops the job and is reported, saved questions are still offered
+    ai_gen.post_override = lambda u, h, b, t: Resp(401, {"error": {"message": "invalid x-api-key"}})
+    exam.open_window()
+    win = exam._window
+    web = win.web
+    yield ("until", web, "!!document.getElementById('bs-ai')")
+    yield ("js", web, "var t=document.querySelector('#bs-ai textarea');t.value='10432 20555';t.dispatchEvent(new Event('input'));true")
+    yield ("wait", 500)
+    yield ("js", web, click_text_js("button", "Write questions & start test"))
+    ok = yield ("until", web, "!document.getElementById('bs-ai-overlay') && document.querySelector('.bs-modal-body') && document.querySelector('.bs-modal-body').textContent", 15000)
+    shot(win, "12_ai_error")
+    check("rejected API key is reported", ok and "rejected" in ok, ok)
+    yield ("js", web, click_text_js(".bs-modal button", "Not now"))
+    ai_gen.post_override = None
+    ai_gen.set_key("")
+    win.busy = None
+    win.close()
+    yield ("wait", 500)
+
     # ---------------------------------------------------------------- reviewer skin, plain cards
     common.set_key("reviewer_skin", True)
     col.decks.select(col.decks.id("Plain Cards"))

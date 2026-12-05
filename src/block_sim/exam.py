@@ -19,7 +19,7 @@ from aqt.qt import QDialog, QVBoxLayout, Qt, QUrl, QDesktopServices
 from aqt.utils import askUser, tooltip
 from aqt.webview import AnkiWebView
 
-from . import common, notetype, starter_questions
+from . import ai_gen, common, notetype, starter_questions
 
 _window: "ExamWindow | None" = None
 SKIP_TAGS = {"marked", "leech"}
@@ -246,8 +246,21 @@ def _handle(cmd: str, data: dict, win: "ExamWindow") -> Any:
         common.set_pref(str(data.get("key")), data.get("value"))
         return True
     if cmd == "open_url":
-        common.open_official_labs()
+        if data.get("which") == "console":
+            open_url("https://console.anthropic.com/settings/keys")
+        else:
+            common.open_official_labs()
         return True
+    if cmd == "ai_key":
+        if "key" in data:
+            return ai_gen.set_key(str(data.get("key") or ""))
+        return ai_gen.key_status()
+    if cmd == "ai_preview":
+        return ai_gen.preview(data)
+    if cmd == "ai_generate":
+        return ai_gen.start(win, data)
+    if cmd == "ai_cancel":
+        return ai_gen.cancel()
     if cmd == "fullscreen":
         win.toggle_fullscreen()
         return True
@@ -260,14 +273,18 @@ def _handle(cmd: str, data: dict, win: "ExamWindow") -> Any:
     if cmd == "settings":
         return common.save_grade_settings(data)
     if cmd == "start":
-        p = _pool(data)
         per = max(1, min(int(data.get("perBlock") or 40), 200))
         blocks = max(1, min(int(data.get("blocks") or 1), 10))
         n = per * blocks
-        cands = list(p["cids"])
-        random.shuffle(cands)
-        if data.get("dueFirst"):
-            cands.sort(key=lambda c: 0 if c in p["due_set"] else 1)
+        if data.get("cids"):  # a fixed set, e.g. questions Claude just wrote
+            cands = [int(c) for c in data["cids"] if str(c).lstrip("-").isdigit()]
+            n = len(cands)
+        else:
+            p = _pool(data)
+            cands = list(p["cids"])
+            random.shuffle(cands)
+            if data.get("dueFirst"):
+                cands.sort(key=lambda c: 0 if c in p["due_set"] else 1)
         items = []
         for cid in cands:
             if len(items) >= n:
@@ -279,9 +296,12 @@ def _handle(cmd: str, data: dict, win: "ExamWindow") -> Any:
             return {"error": "No valid questions match these filters (each needs ≥ 2 choices and an Answer letter)."}
         random.shuffle(items)
         mode = "Tutor" if data.get("mode") == "tutor" else "Timed"
-        label = f"{mode} · {len(items)} Q" + (f" · {blocks} blocks" if len(items) > per else "")
+        label = f"{mode} · {len(items)} Q" + (f" · {-(-len(items) // per)} blocks" if len(items) > per else "")
+        if data.get("label_prefix"):
+            label = f"{data['label_prefix']} · {label}"
         sel_keep = {k: data.get(k) for k in ("mode", "preset", "perBlock", "minutes", "blocks", "breakMin", "pool", "dueFirst", "tags", "decks")}
-        st.data["last_selection"] = sel_keep
+        if not data.get("cids"):
+            st.data["last_selection"] = sel_keep
         tid = st.new_test({"label": label, "cids": [i["cid"] for i in items], "settings": sel_keep})
         win.busy = tid
         return {"id": tid, "items": items, "label": label}

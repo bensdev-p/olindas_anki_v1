@@ -59,3 +59,12 @@ html.bs-on body.bs-app { overflow: hidden; }
 .bs-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .bs-note-box { background: #fff8e1; border: 1px solid #f0d98a; border-radius: 6px; padding: 10px 12px; font-size: 13px; color: #4a3a00; margin-bottom: 14px; }
 .bs-kbd { font-family: Consolas, monospace; background: #eef2f6; border: 1px solid #cfd6de; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+
+/* Claude question writer */
+.bs-ai h2 .bs-link2 { font-size: 12.5px; font-weight: 500; }
+.bs-ai .bs-seg { margin: 4px 0 10px; }
+.bs-ai-in { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #b9c7d6; border-radius: 5px; resize: vertical; }
+.bs-ai .bs-row { margin-top: 10px; gap: 14px; }
+.bs-ai-info { min-height: 1.3em; }
+.bs-ai-bar { display: block; width: 100%; height: 8px; margin: 12px 0 6px; }
+.bs-ai-msg { font-weight: 600; }

@@ -101,6 +101,7 @@
     var pace = el("div", { class: "bs-help" });
     modeBox.appendChild(pace);
     left.appendChild(modeBox);
+    left.appendChild(aiBox());
 
     // --- pool
     var poolBox = el("div", { class: "bs-cardbox" });
@@ -150,7 +151,7 @@
       left.appendChild(deckBox);
     }
 
-    var startBtn = el("button", { class: "bs-pbtn bs-big", text: "Start test", onclick: startTest });
+    var startBtn = el("button", { class: "bs-pbtn bs-big", text: "Start test", onclick: function () { startTest(); } });
     var startInfo = el("div", { class: "bs-help", style: "margin:0" });
     left.appendChild(el("div", { class: "bs-cardbox" }, [el("div", { class: "bs-start" }, [startBtn, startInfo])]));
 
@@ -221,6 +222,167 @@
     right.appendChild(pb);
   }
 
+  // ------------------------------------------------------------------ Claude question writer
+  var AI = null;
+  function aiState() {
+    if (!AI) {
+      var p = BS.prefs.ai || {};
+      AI = { source: p.source || "qids", qids: "", days: p.days || 7, search: p.search || "deck:current", limit: p.limit || 20,
+        key: null, job: null };
+    }
+    return AI;
+  }
+  function aiSave() { BS.setPref("ai", { source: AI.source, days: AI.days, search: AI.search, limit: AI.limit }); }
+  function aiData() {
+    return { source: AI.source, qids: AI.qids, days: AI.days, search: AI.search, limit: AI.limit };
+  }
+  function aiBox() {
+    var a = aiState();
+    var keyBtn = el("button", { class: "bs-link2", onclick: aiKeyDialog });
+    var box = el("div", { class: "bs-cardbox bs-ai", id: "bs-ai" }, [el("h2", {}, [el("span", { text: "Write questions with Claude" }), keyBtn])]);
+    function paintKey() {
+      keyBtn.textContent = a.key && a.key.set ? "API key " + (a.key.hint || "saved") : "Add API key";
+      keyBtn.classList.toggle("bs-danger", !(a.key && a.key.set));
+    }
+    if (a.key) paintKey(); else call("ai_key", {}).then(function (k) { a.key = k || { set: false }; paintKey(); });
+    box.appendChild(el("div", { class: "bs-help", style: "margin-top:0", html:
+      "Claude writes an <b>original</b> exam-style vignette (5 choices, answer, explanation, objective) from each Anki card, " +
+      "then starts a test with them using the mode and format above. Questions are saved in <i>Block Simulator::AI Questions</i>, " +
+      "so they join your question pool and are never paid for twice." }));
+    var seg = el("div", { class: "bs-seg" });
+    [["qids", "UWorld QIDs"], ["missed", "Missed in Anki"], ["search", "Anki search"]].forEach(function (m) {
+      seg.appendChild(el("button", { class: a.source === m[0] ? "bs-cur" : "", text: m[1], onclick: function () {
+        a.source = m[0]; aiSave(); var nb = aiBox(); box.replaceWith(nb); } }));
+    });
+    box.appendChild(seg);
+    var input;
+    if (a.source === "qids") {
+      input = el("textarea", { class: "bs-ai-in", rows: 3, placeholder: "Paste QIDs from a UWorld block, e.g. 12345, 23456, 34567" });
+      input.value = a.qids;
+      input.addEventListener("input", function () { a.qids = input.value; later(); });
+      box.appendChild(input);
+      box.appendChild(el("div", { class: "bs-help", text: "Uses the AnKing cards tagged with these QIDs (…::#UWorld::…::QID). Paste only the ones you missed for a focused review." }));
+    } else if (a.source === "missed") {
+      input = el("input", { type: "number", min: 1, max: 365, value: a.days });
+      input.addEventListener("change", function () { a.days = Math.max(1, Math.min(365, parseInt(input.value, 10) || 7)); input.value = a.days; aiSave(); later(); });
+      box.appendChild(el("div", { class: "bs-row" }, [el("label", { class: "bs-field" }, ["Cards you pressed Again on in the last (days)", input])]));
+    } else {
+      input = el("input", { type: "text", class: "bs-ai-in", value: a.search, placeholder: "deck:current" });
+      input.addEventListener("input", function () { a.search = input.value; aiSave(); later(); });
+      box.appendChild(input);
+      box.appendChild(el("div", { class: "bs-help", text: "Any Anki Browser search, e.g. deck:current is:due, tag:#AK_Step1_v12::#B&B::03_Cardio*" }));
+    }
+    var lim = el("input", { type: "number", min: 1, max: 80, value: a.limit });
+    lim.addEventListener("change", function () { a.limit = Math.max(1, Math.min(80, parseInt(lim.value, 10) || 20)); lim.value = a.limit; aiSave(); later(); });
+    var go = el("button", { class: "bs-pbtn bs-big", text: "Write questions & start test", onclick: aiGenerate });
+    box.appendChild(el("div", { class: "bs-row", style: "align-items:flex-end" }, [el("label", { class: "bs-field" }, ["Max questions", lim]), go]));
+    var info = el("div", { class: "bs-help bs-ai-info" });
+    box.appendChild(info);
+    var tmr = null;
+    function later() { clearTimeout(tmr); tmr = setTimeout(refresh, 350); }
+    function refresh() {
+      if (a.source === "qids" && !/\d/.test(a.qids)) { info.textContent = ""; go.disabled = true; return; }
+      call("ai_preview", aiData()).then(function (r) {
+        if (!r) return;
+        if (r.error) { info.textContent = r.error; go.disabled = true; return; }
+        go.disabled = !r.use;
+        var parts = [];
+        parts.push(r.found ? "<b>" + r.found + "</b> matching card" + (r.found === 1 ? "" : "s") + (r.found > r.use ? " (using the first " + r.use + ")" : "") : "No matching cards");
+        if (r.missing && r.missing.length) parts.push("no cards tagged with QID " + esc(r.missing.slice(0, 8).join(", ")) + (r.missing.length > 8 ? "…" : ""));
+        if (r.reuse) parts.push(r.reuse + " already written (free)");
+        if (r.new) parts.push(r.new + " to write, est. $" + r.est_low.toFixed(2) + "–$" + r.est_high.toFixed(2) + " of API credit");
+        info.innerHTML = parts.join(" · ");
+      });
+    }
+    refresh();
+    return box;
+  }
+  function aiKeyDialog() {
+    var a = aiState();
+    var html = "<p>Questions are written with your own <b>Claude API key</b> from the Claude Console (separate from a Claude.ai subscription). " +
+      "API use is billed to that account, about 3–6¢ per question.</p>" +
+      "<p><a class='bs-link2' id='bs-ai-console'>Open the Claude Console to create a key</a></p>" +
+      "<label class='bs-field' style='width:100%'>API key<input id='bs-ai-key' type='password' autocomplete='off' style='width:100%' placeholder='" +
+      (a.key && a.key.set ? "Saved (" + esc(a.key.hint || "") + "). Paste a new key to replace it" : "sk-ant-…") + "'></label>" +
+      "<p class='bs-help'>The key is stored only on this computer, in the add-on's user_files folder. It is never synced, " +
+      "and it is sent only to Anthropic's API.</p>";
+    var btns = [{ label: "Cancel", value: false }];
+    if (a.key && a.key.set) btns.push({ label: "Remove key", value: "remove" });
+    btns.push({ label: "Save", value: true, primary: true });
+    var p = BS.modal("Claude API key", html, btns);
+    var link = document.getElementById("bs-ai-console");
+    if (link) link.onclick = function () { BS.send("open_url", { which: "console" }); };
+    var inp = document.getElementById("bs-ai-key");
+    if (inp) setTimeout(function () { inp.focus(); }, 30);
+    var typed = "";
+    if (inp) inp.addEventListener("input", function () { typed = inp.value; });
+    p.then(function (v) {
+      if (v === "remove") typed = "";
+      else if (!v || !typed.trim()) return;
+      call("ai_key", { key: v === "remove" ? "" : typed.trim() }).then(function (k) {
+        a.key = k; BS.toast(k && k.set ? "API key saved" : "API key removed"); launcher();
+      });
+    });
+  }
+  function aiGenerate() {
+    var a = aiState();
+    call("ai_generate", aiData()).then(function (r) {
+      if (!r) return;
+      if (r.error) { BS.toast(r.error, 6000); if (/API key/.test(r.error)) aiKeyDialog(); return; }
+      a.job = { id: r.job, total: r.total, reuse: r.reuse };
+      aiOverlay(r);
+    });
+  }
+  function aiOverlay(r) {
+    var back = el("div", { class: "bs-modal-back", id: "bs-ai-overlay" });
+    var bar = el("span", { class: "bs-bar-fill", style: "width:0%" });
+    var msg = el("div", { class: "bs-ai-msg", text: r.total ? "Claude is writing " + r.total + " question" + (r.total === 1 ? "" : "s") + "…" : "Loading saved questions…" });
+    var sub = el("div", { class: "bs-help", text: r.total ? "Usually 1–3 minutes per 5 questions. You can keep this window open while it works." : "" });
+    var cancel = el("button", { class: "bs-pbtn bs-ghost", text: "Cancel", onclick: function () {
+      cancel.disabled = true; cancel.textContent = "Cancelling…"; BS.send("ai_cancel"); } });
+    var box = el("div", { class: "bs-modal", role: "dialog", "aria-label": "Writing questions" }, [
+      el("div", { class: "bs-panel-head", text: "Writing questions with Claude" }),
+      el("div", { class: "bs-modal-body" }, [msg, el("div", { class: "bs-bar-wrap bs-ai-bar" }, [bar]), sub]),
+      el("div", { class: "bs-modal-btns" }, [cancel])]);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    AI.overlay = { back: back, bar: bar, msg: msg, sub: sub };
+  }
+  function aiProgress(p) {
+    var o = AI && AI.overlay; if (!o) return;
+    var pct = p.total ? Math.round(100 * p.done / p.total) : 100;
+    o.bar.style.width = pct + "%";
+    o.msg.textContent = p.done + " of " + p.total + " cards done · " + p.made + " question" + (p.made === 1 ? "" : "s") + " written" +
+      (p.skipped ? " · " + p.skipped + " skipped" : "");
+    o.sub.textContent = "API cost so far: about $" + (p.cost || 0).toFixed(2);
+  }
+  function aiDone(d) {
+    var o = AI && AI.overlay; if (o) o.back.remove();
+    if (AI) { AI.overlay = null; AI.job = null; }
+    var n = (d.cids || []).length;
+    var summary = [];
+    if (d.made) summary.push(d.made + " new question" + (d.made === 1 ? "" : "s"));
+    if (d.reused) summary.push(d.reused + " saved earlier");
+    if (d.skipped) summary.push(d.skipped + " card" + (d.skipped === 1 ? "" : "s") + " skipped (not suitable for a fair question" + (d.error ? " or failed" : "") + ")");
+    if (d.cost) summary.push("about $" + d.cost.toFixed(2) + " of API credit");
+    if (!n) {
+      BS.modal("No questions written", "<p>" + esc(d.error || (d.cancelled ? "Cancelled." : "Claude didn't find a card it could turn into a fair question.")) + "</p>" +
+        (summary.length ? "<p class=bs-help>" + esc(summary.join(" · ")) + "</p>" : ""), [{ label: "OK", value: true, primary: true }]);
+      call("init").then(function (i) { if (i) { S.init = i; launcher(); } });
+      return;
+    }
+    var html = "<p>" + esc(summary.join(" · ")) + ".</p>" + (d.error ? "<p class='bs-bad'>" + esc(d.error) + "</p>" : "") +
+      (d.cancelled ? "<p>Cancelled: starting with the questions written so far.</p>" : "") +
+      "<p class=bs-help>These questions were written by AI from your cards. They are usually accurate, but check anything that " +
+      "surprises you against your resources.</p>";
+    BS.modal("Questions ready", html, [{ label: "Not now", value: false }, { label: "Start test (" + n + ")", value: true, primary: true }]).then(function (go) {
+      call("init").then(function (i) {
+        if (i) S.init = i;
+        if (go) startTest({ cids: d.cids, label_prefix: "Claude" }); else launcher();
+      });
+    });
+  }
+
   function filters() {
     var s = S.sel;
     return { pool: s.pool, dueFirst: s.dueFirst, tags: s.tags, decks: s.decks, perBlock: s.perBlock, blocks: s.blocks,
@@ -258,8 +420,10 @@
 
   // ------------------------------------------------------------------ running a test
   function newItemState() { return { sel: null, strike: [], marked: false, ms: 0, revealed: false, hl: null, note: "" }; }
-  function startTest() {
-    call("start", filters()).then(function (r) {
+  function startTest(extra) {
+    var f = filters();
+    if (extra && extra.cids) { f.cids = extra.cids; f.label_prefix = extra.label_prefix; }
+    call("start", f).then(function (r) {
       if (!r || !r.items || !r.items.length) { BS.toast((r && r.error) || "No questions available"); return; }
       var s = S.sel;
       var t = { id: r.id, mode: s.mode, perBlock: s.perBlock, minutes: s.minutes, breakMin: s.blocks > 1 ? s.breakMin : 0,
@@ -644,6 +808,8 @@
     reload: function (init) { S.init = init; if (!S.test) launcher(); },
     isBusy: function () { return !!(S.test && (S.test.phase === "exam" || S.test.phase === "break")); },
     closing: function () { saveProgress(); },
+    aiProgress: aiProgress,
+    aiDone: aiDone,
   };
   call("init").then(function (init) { if (init) BSExam.boot(init); });
 })();
