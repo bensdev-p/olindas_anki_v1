@@ -209,7 +209,7 @@ def call(key: str, cards: list[dict], post: Callable | None = None, tries: int =
         if code == 200:
             return _parse(data)
         if code == 401:
-            raise ApiError("The Claude API key was rejected. Check it in Settings → Claude API key.", fatal=True)
+            raise ApiError("The Claude API key was rejected. Check it with the API key button on the Write questions with Claude panel.", fatal=True)
         if code == 403:
             raise ApiError(f"This API key isn't allowed to use {MODEL}. {msg}".strip(), fatal=True)
         if code == 400 and "credit" in msg.lower():
