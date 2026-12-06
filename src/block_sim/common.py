@@ -68,8 +68,47 @@ def save_grade_settings(data: dict) -> dict:
     return grade_settings()
 
 
+REMOTE_ACTIONS = ("up", "down", "prev", "next", "confirm", "again", "hard", "good", "easy", "undo", "mark", "labs")
+
+
+def _remote_pref(v: Any) -> dict:
+    """Remote button map: action -> up to 3 key names (see web/shell.js)."""
+    if not isinstance(v, dict):
+        raise ValueError
+    out = {}
+    for a in REMOTE_ACTIONS:
+        keys = v.get(a)
+        if isinstance(keys, list):
+            out[a] = [str(k)[:30] for k in keys if isinstance(k, str) and k][:3]
+    return out
+
+
+def _ai_pref(v: Any) -> dict:
+    """Last choices on the Write questions with Claude panel (never the key)."""
+    if not isinstance(v, dict):
+        raise ValueError
+    out: dict[str, Any] = {}
+    if v.get("source") in ("qids", "missed", "search"):
+        out["source"] = v["source"]
+    for k, lo, hi in (("days", 1, 365), ("limit", 1, 80)):
+        try:
+            out[k] = max(lo, min(int(v[k]), hi))
+        except (KeyError, TypeError, ValueError):
+            pass
+    if isinstance(v.get("search"), str):
+        out["search"] = v["search"][:500]
+    return out
+
+
 _ALLOWED_PREFS = {"reverse": bool, "zoom": int, "sideW": int, "labsSI": bool, "labsExtras": bool, "hlColor": str,
-                  "hlQuick": bool, "hideTimer": bool}
+                  "hlQuick": bool, "hideTimer": bool, "remote": _remote_pref, "ai": _ai_pref}
+
+
+def prefs_script() -> str:
+    """Saved page preferences, for pages whose localStorage doesn't survive a restart (the port changes)."""
+    import json
+    data = json.dumps(cfg().get("prefs") or {}).replace("</", "<\\/")
+    return f"<script>window.__bsPrefs = {data};</script>"
 
 
 def set_pref(key: str, value: Any) -> None:
@@ -86,6 +125,12 @@ def set_pref(key: str, value: Any) -> None:
     p[key] = value
     c["prefs"] = p
     save_cfg(c)
+    if key == "remote":  # set up in Test mode while a review is open: tell the reviewer page too
+        try:
+            import json
+            mw.reviewer.web.eval("window.BS && BS.prefs && (BS.prefs.remote = %s)" % json.dumps(value))
+        except Exception:
+            pass
 
 
 _store: Store | None = None

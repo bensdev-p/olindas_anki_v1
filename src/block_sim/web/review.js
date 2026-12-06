@@ -15,7 +15,7 @@
     var exitBtn = BS.btn("bs-b-exit", "Normal reviewer", "exit", function () { BS.send("exit_skin"); }, "Switch back to Anki's normal reviewer");
     BS.build({ mode: "review", onPrev: prev, onNext: next, onMark: function () { BS.send("mark"); },
       onNotesSave: function (cid, text) { BS.send("note", { cid: cid, text: text }); },
-      onHighlight: rememberHighlights, onKey: key, onPause: function (v) { BS.send("pause", { on: v }); },
+      onHighlight: rememberHighlights, onKey: key, onRemote: remote, onPause: function (v) { BS.send("pause", { on: v }); },
       bottomRight: [pauseBtn, testBtn, exitBtn, endBtn] });
     var content = document.getElementById("bs-content");
     var ro = el("div", { id: "bs-ro", style: "display:none" });
@@ -229,6 +229,37 @@
       else if (/^[1-9]$/.test(e.key)) i = +e.key - 1;
       if (i >= 0 && i < window.bsimCard.count()) { window.bsimCard.choose(i); return true; }
     }
+    return false;
+  }
+
+  // Remote control. Keys Anki binds itself (Space, Enter, 1-4) are handled by Anki before they reach the page.
+  function onMcqQuestion() {
+    return !!(window.bsimCard && document.querySelector("#qa .bsim-card") && !document.getElementById("bsim-answer-src") &&
+      !(R.st && R.st.side === "answer"));
+  }
+  function remote(a) {
+    var ro = R.roIdx != null;
+    if (a === "up" || a === "down") {
+      if (!ro && onMcqQuestion()) {
+        var n = window.bsimCard.count(), s = window.bsimCard.selected(), d = a === "down" ? 1 : -1;
+        var i = (s === null || s === undefined) ? (d > 0 ? 0 : n - 1) : (s + d + n) % n;
+        window.bsimCard.choose(i);
+        var c = document.querySelectorAll("#qa .bsim-choice")[i];
+        if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      } else BS.scrollMain(a === "up" ? -1 : 1);
+      return true;
+    }
+    if (a === "prev") { prev(); return true; }
+    if (a === "next" || a === "confirm") {
+      if (ro) { if (a === "next") next(); else live(); } else BS.send("remote", { a: "confirm" });
+      return true;
+    }
+    if (a === "again" || a === "hard" || a === "good" || a === "easy" || a === "undo") {
+      if (!ro) BS.send("remote", { a: a });
+      return true;
+    }
+    if (a === "mark") { BS.send("mark"); return true; }
+    if (a === "labs") { BS.toggleLabs(); return true; }
     return false;
   }
 

@@ -83,6 +83,7 @@
   var PREF_KEY = "bsim.prefs.v1";
   var prefs = {};
   try { prefs = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) { prefs = {}; }
+  try { var srv = window.__bsPrefs || {}; for (var pk in srv) prefs[pk] = srv[pk]; } catch (e) {}
   function setPref(k, v) {
     prefs[k] = v;
     try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {}
@@ -93,6 +94,117 @@
     document.documentElement.classList.toggle("bs-reverse", !!prefs.reverse);
     document.documentElement.style.setProperty("--bs-zoom", ZOOMS[prefs.zoom || 0] || 1);
     if (prefs.sideW) document.documentElement.style.setProperty("--bs-side-w", prefs.sideW + "px");
+  }
+
+  // ------------------------------------------------------------------ remote control (Bluetooth remotes send keys)
+  var REMOTE_ACTIONS = [
+    ["up", "Up", "Previous answer choice (or scroll up)", "joystick up"],
+    ["down", "Down", "Next answer choice (or scroll down)", "joystick down"],
+    ["prev", "Previous", "Previous question", "joystick left"],
+    ["next", "Next", "Next question · reviewer: show answer, then rate", "joystick right"],
+    ["confirm", "Confirm", "Submit / reveal / next · OK in dialogs · reviewer: show answer, then rate", "the A button"],
+    ["again", "Again", "Reviewer: rate Again", "the X button"],
+    ["hard", "Hard", "Reviewer: rate Hard", ""],
+    ["good", "Good", "Reviewer: rate Good", ""],
+    ["easy", "Easy", "Reviewer: rate Easy", ""],
+    ["undo", "Undo", "Reviewer: undo the last rating", "the Y button"],
+    ["mark", "Mark", "Mark (flag) the question", "the B button"],
+    ["labs", "Lab values", "Open or close Lab Values", "a side button"],
+  ];
+  var REMOTE_DEFAULT = { up: ["ArrowUp"], down: ["ArrowDown"], prev: ["ArrowLeft", "PageUp"], next: ["ArrowRight", "PageDown"],
+    confirm: ["Enter"], again: [], hard: [], good: [], easy: [], undo: [], mark: [], labs: [] };
+  var MOVES = { up: 1, down: 1, prev: 1, next: 1 };
+  function keyName(e) {
+    var k = e.key;
+    if (k === " " || k === "Spacebar") return "Space";
+    if (k && k.length === 1) return k.toUpperCase();
+    if (!k || k === "Unidentified") return e.code || "";
+    return k;
+  }
+  function remoteMap() { var m = prefs.remote; return m && typeof m === "object" ? m : REMOTE_DEFAULT; }
+  function remoteAction(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return null;
+    var n = keyName(e), m = remoteMap();
+    for (var i = 0; i < REMOTE_ACTIONS.length; i++) {
+      var a = REMOTE_ACTIONS[i][0];
+      if ((m[a] || []).indexOf(n) >= 0) return (e.repeat && !MOVES[a]) ? "ignore" : a;
+    }
+    return null;
+  }
+  function prettyKey(k) {
+    var names = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", PageUp: "Page Up", PageDown: "Page Down",
+      AudioVolumeUp: "Volume +", AudioVolumeDown: "Volume −", MediaPlayPause: "Play/Pause", MediaTrackNext: "Next track",
+      MediaTrackPrevious: "Previous track" };
+    return names[k] || k;
+  }
+  function remoteSetup() {
+    var work = {};
+    var cur = remoteMap();
+    REMOTE_ACTIONS.forEach(function (a) { work[a[0]] = (cur[a[0]] || []).slice(); });
+    var rows = REMOTE_ACTIONS.map(function (a) {
+      return "<tr data-a='" + a[0] + "'><td><b>" + esc(a[1]) + "</b><div class=bs-help style='margin:0'>" + esc(a[2]) +
+        (a[3] ? " · suggested: " + esc(a[3]) : "") + "</div></td><td class='bs-rkeys'></td>" +
+        "<td style='white-space:nowrap'><button class='bs-pbtn bs-ghost bs-rset'>Set</button> <button class='bs-link2 bs-rclr'>Clear</button></td></tr>";
+    }).join("");
+    var html = "<p>Press <b>Set</b>, then press the button on your remote. Use <b>Set up step by step</b> to go through every action " +
+      "in order (press <span class=bs-kbd>Esc</span> to skip one). A button can do one action; up to 3 buttons per action.</p>" +
+      "<p><button class='bs-pbtn' id='bs-rwizard'>Set up step by step</button> <button class='bs-link2' id='bs-rdefault'>Reset to defaults</button></p>" +
+      "<div id='bs-rprompt' class='bs-rprompt' style='display:none'></div>" +
+      "<table class='bs-table bs-rtable'><tbody>" + rows + "</tbody></table>" +
+      "<p class=bs-help>In Anki's reviewer, Anki's own keys (Space, Enter, 1–4) keep their usual meaning. " +
+      "If pressing a remote button shows nothing here, the remote is in gamepad or mouse mode: switch it to its keyboard " +
+      "(\"key\") mode, following its manual.</p>";
+    var p = modal("Remote setup", html, [{ label: "Cancel", value: false }, { label: "Save", value: true, primary: true }]);
+    function paint() {
+      [].forEach.call(document.querySelectorAll(".bs-rtable tr"), function (tr) {
+        var ks = work[tr.getAttribute("data-a")] || [];
+        tr.querySelector(".bs-rkeys").innerHTML = ks.length ? ks.map(function (k) { return "<span class=bs-kbd>" + esc(prettyKey(k)) + "</span>"; }).join(" ") : "<span class=bs-help>none</span>";
+      });
+    }
+    var capturing = null, queue = [];
+    var prompt = document.getElementById("bs-rprompt");
+    function startCapture(a) {
+      capturing = a;
+      var meta = REMOTE_ACTIONS.filter(function (x) { return x[0] === a; })[0];
+      prompt.style.display = "";
+      prompt.innerHTML = "Press the remote button for <b>" + esc(meta[1]) + "</b>" + (meta[3] ? " (suggested: " + esc(meta[3]) + ")" : "") +
+        " · <span class=bs-kbd>Esc</span> to skip";
+      [].forEach.call(document.querySelectorAll(".bs-rtable tr"), function (tr) { tr.classList.toggle("bs-cur", tr.getAttribute("data-a") === a); });
+    }
+    function stopCapture() {
+      capturing = null; prompt.style.display = "none";
+      [].forEach.call(document.querySelectorAll(".bs-rtable tr"), function (tr) { tr.classList.remove("bs-cur"); });
+    }
+    function nextInQueue() { if (queue.length) startCapture(queue.shift()); else stopCapture(); }
+    function onCap(e) {
+      if (!capturing) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      if (e.repeat || ["Shift", "Control", "Alt", "Meta", "CapsLock"].indexOf(e.key) >= 0) return;
+      if (e.key === "Escape") { nextInQueue(); return; }
+      var n = keyName(e); if (!n) return;
+      for (var a in work) work[a] = work[a].filter(function (k) { return k !== n; });
+      var list = work[capturing];
+      list.push(n); if (list.length > 3) list.shift();
+      paint(); nextInQueue();
+    }
+    window.addEventListener("keydown", onCap, true);
+    [].forEach.call(document.querySelectorAll(".bs-rtable tr"), function (tr) {
+      var a = tr.getAttribute("data-a");
+      tr.querySelector(".bs-rset").onclick = function (ev) { ev.currentTarget.blur(); queue = []; startCapture(a); };
+      tr.querySelector(".bs-rclr").onclick = function () { work[a] = []; paint(); };
+    });
+    document.getElementById("bs-rwizard").onclick = function (ev) {
+      ev.currentTarget.blur(); queue = REMOTE_ACTIONS.map(function (x) { return x[0]; }); nextInQueue();
+    };
+    document.getElementById("bs-rdefault").onclick = function () {
+      REMOTE_ACTIONS.forEach(function (a) { work[a[0]] = (REMOTE_DEFAULT[a[0]] || []).slice(); }); paint();
+    };
+    paint();
+    return p.then(function (ok) {
+      window.removeEventListener("keydown", onCap, true);
+      if (ok) { setPref("remote", work); toast("Remote buttons saved"); }
+      return ok;
+    });
   }
 
   // ------------------------------------------------------------------ toast / modal
@@ -118,10 +230,25 @@
           onclick: function () { done(b.value); } }));
       });
       function onKey(e) {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); }
-        else if (e.key === "Enter") {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); return; }
+        var typing = typingTarget(e.target);
+        var a = typing ? null : remoteAction(e);
+        if (a === "ignore") { e.preventDefault(); e.stopPropagation(); return; }
+        if (e.key === "Enter" || a === "confirm") {
+          e.preventDefault(); e.stopPropagation();
+          var f = document.activeElement;
+          if (!typing && f && f.parentNode === btns) { f.click(); return; }
           var p = (buttons || []).filter(function (b) { return b.primary; })[0];
-          e.preventDefault(); e.stopPropagation(); done(p ? p.value : true);
+          done(p ? p.value : true);
+          return;
+        }
+        if (a === "prev" || a === "up" || a === "next" || a === "down") {
+          var list = [].slice.call(btns.querySelectorAll("button"));
+          if (!list.length) return;
+          var i = list.indexOf(document.activeElement);
+          var d = (a === "prev" || a === "up") ? -1 : 1;
+          list[(i < 0 ? 0 : i + d + list.length) % list.length].focus();
+          e.preventDefault(); e.stopPropagation();
         }
       }
       document.addEventListener("keydown", onKey, true);
@@ -606,7 +733,14 @@
       return;
     }
     if (typingTarget(e.target)) return;
+    var ra = remoteAction(e);
+    if (ra === "ignore") { e.preventDefault(); e.stopPropagation(); return; }
+    if (ra && handlers.onRemote && handlers.onRemote(ra, e) === true) { e.preventDefault(); e.stopPropagation(); return; }
     if (handlers.onKey && handlers.onKey(e) === true) { e.preventDefault(); e.stopPropagation(); }
+  }
+  function scrollMain(dir) {
+    var m = document.getElementById("bs-main") || document.scrollingElement;
+    if (m) m.scrollBy({ top: dir * Math.max(80, m.clientHeight * 0.4), behavior: "smooth" });
   }
   function setNav(items, cur, onClick) {
     // items: [{label, cls, marked, title}]
@@ -643,5 +777,6 @@
     setHighlighting: function (on) { hlEnabled = !!on; }, prefs: prefs, setPref: setPref, evaluate: evaluate,
     attachHighlighter: attachHighlighter, closePop: closePop, isTyping: typingTarget,
     modalOpen: function () { return modalOpen > 0; },
+    remoteSetup: remoteSetup, remoteAction: remoteAction, keyName: keyName, scrollMain: scrollMain,
   };
 })();

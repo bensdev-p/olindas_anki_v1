@@ -38,6 +38,7 @@
         el("div", { class: "bs-sub2", text: I.total + " question" + (I.total === 1 ? "" : "s") + " in your collection · " +
           I.profile })]),
       el("div", { class: "bs-grow" }),
+      el("button", { class: "bs-link", text: "Remote setup", onclick: function () { BS.remoteSetup(); } }),
       el("button", { class: "bs-link", text: "How to add questions", onclick: helpAdd }),
       el("button", { class: "bs-link", text: "Settings", onclick: settings }),
     ]);
@@ -466,7 +467,7 @@
     BS.build({
       mode: "exam", onPrev: function () { go(-1); }, onNext: function () { go(1); }, onMark: toggleMark,
       onNotesSave: function (k, text) { var it = t.st[k]; if (it) it.note = text; },
-      onHighlight: saveHl, bottomRight: right, onKey: examKey, onPause: function (v) { setPaused(v); },
+      onHighlight: saveHl, bottomRight: right, onKey: examKey, onRemote: examRemote, onPause: function (v) { setPaused(v); },
     });
   }
   function blockItems() { var t = S.test; return t.phase === "review" ? t.reviewList : t.blocks[t.block]; }
@@ -643,6 +644,46 @@
     }
     return false;
   }
+  // Remote control: a few buttons drive a whole test (see BS.remoteSetup).
+  function examRemote(a) {
+    var t = S.test; if (!t) return false;
+    if (t.phase === "break") {
+      if (a === "confirm" || a === "next") { enterBlock(t.block + 1); return true; }
+      return a !== "labs";
+    }
+    if (t.phase === "results") {
+      if (a === "confirm" || a === "next") { startReview("all"); return true; }
+      if (a === "up" || a === "down") { BS.scrollMain(a === "up" ? -1 : 1); return true; }
+      return true;
+    }
+    if (a === "labs") { BS.toggleLabs(); return true; }
+    if (a === "mark") { toggleMark(); return true; }
+    if (a === "prev") { go(-1); return true; }
+    if (a === "next") { go(1); return true; }
+    var idx = blockItems()[t.cur], st = t.st[idx], it = t.items[idx];
+    var locked = t.phase === "review" || (t.mode === "tutor" && st.revealed) || !it || it.missing;
+    if (a === "up" || a === "down") {
+      if (locked) { BS.scrollMain(a === "up" ? -1 : 1); return true; }
+      var n = it.choices.length, d = a === "down" ? 1 : -1, i = st.sel;
+      for (var k = 0; k < n; k++) {  // skip struck-out choices
+        i = i === null ? (d > 0 ? 0 : n - 1) : (i + d + n) % n;
+        if (st.strike.indexOf(i) < 0) break;
+      }
+      if (i !== st.sel) choose(i);
+      var el2 = document.querySelectorAll(".bs-choice")[i];
+      if (el2 && el2.scrollIntoView) el2.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return true;
+    }
+    if (a === "confirm") {
+      if (t.phase === "exam" && t.mode === "tutor" && !st.revealed) {
+        if (st.sel === null) { BS.toast("Choose an answer first: joystick up/down"); return true; }
+        reveal(); return true;
+      }
+      go(1); return true;
+    }
+    return true;  // rating/undo buttons do nothing in Test mode (and must not type a letter answer)
+  }
+
   function blockSummary() {
     var t = S.test, list = t.blocks[t.block], un = 0, mk = 0;
     list.forEach(function (idx) { if (t.st[idx].sel === null) un++; if (t.st[idx].marked) mk++; });

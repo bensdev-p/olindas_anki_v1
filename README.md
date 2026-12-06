@@ -14,7 +14,7 @@ It includes **32 original practice vignettes**, each with an explanation and an 
 ## Install (about 1 minute)
 
 1. In Anki choose **File → Create Backup**. This is always a good habit before adding an add-on.
-2. Download **[`dist/block_sim-1.1.0.ankiaddon`](dist/block_sim-1.1.0.ankiaddon)** from this repository.
+2. Download **[`dist/block_sim-1.2.0.ankiaddon`](dist/block_sim-1.2.0.ankiaddon)** from this repository.
 3. Double-click the file, or in Anki go to **Tools → Add-ons → Install from file…** and choose it.
 4. Restart Anki. You'll find a new **Tools → Block Simulator** menu.
 
@@ -59,6 +59,27 @@ How it works and what to expect:
 - **Notes** are saved per card. Highlights made on the question carry over to the answer side.
 - After each block of 40 you get a summary (Again / Hard / Good / Easy counts and time), and the next block's timer starts when you continue.
 - With **Block Sim MCQ** cards, pressing A–J or 1–9 picks a choice. After you reveal the answer, **Again** (wrong) or **Good** (right) is pre-selected, so Space does the right thing.
+
+### Study with a remote (hands-free)
+Small Bluetooth "Anki remotes" and study clickers act as a keyboard: each button sends a key. Block Simulator lets you choose what each button does, so you can work through a test or a review session without touching the keyboard. Creating a test still uses the keyboard and mouse.
+
+**Set up once:** *Tools → Block Simulator → Remote setup* (or **Remote setup** at the top of Test mode). Press **Set up step by step**, then press the button you want for each action. Press Esc to skip one, then **Save**. The setup applies to both Test mode and the reviewer, and it's kept between sessions.
+
+Suggested layout for a gamepad-style remote held with the buttons on top and the joystick under the thumb:
+
+| Remote | Action | Test mode | Exam-style reviewer |
+|---|---|---|---|
+| Joystick up / down | Up / Down | Move between answer choices (skips struck-out choices) | MCQ cards: move between choices. Other cards: scroll |
+| Joystick left / right | Previous / Next | Previous / next question | Look back read-only / show the answer, then rate |
+| A (right) | Confirm | Next question. Tutor: reveal the answer. Dialogs: OK. Break: start the next block | Show the answer, then rate with the highlighted button |
+| X (bottom) | Again | — | Rate Again (on the question side it shows the answer first) |
+| Y (left) | Undo | — | Undo the last rating |
+| B (top) | Mark | Mark the question | Mark the card |
+| Side button | Lab values | Open or close Lab Values | Open or close Lab Values |
+
+Hard, Good and Easy can also have their own buttons. In any dialog, joystick left and right move between the buttons and Confirm presses the highlighted one.
+
+If pressing a remote button shows nothing in the setup window, the remote is probably in gamepad or mouse mode. Switch it to keyboard ("key") mode as its manual describes. If a button sends a key that Anki already uses in the reviewer (for example E = edit), the remote action wins while the exam-style reviewer is on.
 
 ### Tools in both modes
 | Tool | Shortcut | Notes |
@@ -120,7 +141,7 @@ These cards also work **on AnkiMobile and AnkiDroid** without the add-on, becaus
 ```bash
 python3 tests/test_units.py        # lab data + parsing (no Anki needed)
 pip install "aqt[qt6]"             # then: end-to-end test inside real, headless Anki
-python3 tests/run_tests.py         # 55 checks (test mode, grading, Claude writer with a faked API, reviewer skin, MCQ, shortcuts)
+python3 tests/run_tests.py         # 64 checks (test mode, grading, Claude writer with a faked API, remote, reviewer skin, MCQ, shortcuts)
 python3 tools/build.py             # -> dist/block_sim-<version>.ankiaddon
 ```
 

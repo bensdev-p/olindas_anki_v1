@@ -64,6 +64,8 @@ def _about() -> None:
         "with a block timer, lab values, calculator, notes, highlighting and read-only look-back.</p>"
         "<p>Keyboard: Alt+L labs · Alt+C calculator · Alt+T notes · Alt+M mark · Alt+P / Alt+N previous / next. "
         "In Test mode A–J choose an answer, ← → move between items.</p>"
+        "<p>Study remote: Tools → Block Simulator → Remote setup lets you choose what each remote button does "
+        "(answer choice up/down, next, confirm, Again, undo, mark, labs) in Test mode and the reviewer.</p>"
         "<p>Lab values and SI units match the official NBME Laboratory Values sheet (April 2026 revision). "
         "If NBME revises it, the official table takes precedence.</p>",
         textFormat="rich", title="Block Simulator")
@@ -83,6 +85,9 @@ def _setup_menu() -> None:
     qconnect(a_skin.triggered, _toggle_skin)
     menu.addAction(a_skin)
     _actions["skin"] = a_skin
+    a_remote = QAction("Remote setup (study remote / clicker)…", mw)
+    qconnect(a_remote.triggered, exam.open_remote_setup)
+    menu.addAction(a_remote)
     menu.addSeparator()
     a_imp = QAction("Import starter questions", mw)
     qconnect(a_imp.triggered, _import_starter)

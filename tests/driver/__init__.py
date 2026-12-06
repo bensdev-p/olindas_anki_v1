@@ -157,18 +157,24 @@ def scenario():
     hl2 = yield ("js", web, "document.querySelectorAll('.bs-stem mark.bs-hl').length")
     check("highlights persist when returning to an item", (hl2 or 0) >= 1, hl2)
     # answer remaining items of block 1
-    for _ in range(4):
+    for i in range(4):
         yield ("js", web, key_js("ArrowRight"))
-        yield ("js", web, key_js("b"))
+        if i == 0:  # remote joystick: down, down = choice B
+            yield ("js", web, key_js("ArrowDown"))
+            yield ("js", web, key_js("ArrowDown"))
+            sel = yield ("js", web, "[].map.call(document.querySelectorAll('.bs-choice'),function(c){return c.classList.contains('bs-sel')}).indexOf(true)")
+            check("remote down/down selects the second choice", sel == 1, sel)
+        else:
+            yield ("js", web, key_js("b"))
     yield ("js", web, key_js("ArrowRight"))  # past the last item -> end block dialog
     ok = yield ("until", web, "!!document.querySelector('.bs-modal')")
     txt = yield ("js", web, "document.querySelector('.bs-modal-body').textContent")
     check("end-of-block dialog reports unanswered/marked", ok and "0 unanswered" in (txt or "") and "1 marked" in (txt or ""), txt)
-    yield ("js", web, click_text_js(".bs-modal button", "End block"))
+    yield ("js", web, key_js("Enter"))  # remote confirm presses the dialog's main button
     ok = yield ("until", web, "document.body.textContent.indexOf('Block 1 of 2 complete')>=0")
-    check("break screen between blocks", ok)
+    check("remote confirm ends the block from the dialog; break screen", ok)
     shot(win, "04_break")
-    yield ("js", web, click_text_js("button", "Start block 2"))
+    yield ("js", web, key_js("Enter"))  # remote confirm starts the next block
     ok = yield ("until", web, "document.getElementById('bs-sub') && document.getElementById('bs-sub').textContent")
     check("block 2 starts", ok == "Block 2 of 2", ok)
     for i in range(5):
@@ -286,6 +292,28 @@ def scenario():
     win.close()
     yield ("wait", 500)
 
+    # ---------------------------------------------------------------- remote setup (Tools menu)
+    exam.open_remote_setup()
+    win = exam._window
+    web = win.web
+    ok = yield ("until", web, "document.querySelectorAll('.bs-rtable tr').length", 10000)
+    check("Remote setup opens from the menu with every action", ok == 12, ok)
+    yield ("js", web, "document.querySelector(\".bs-rtable tr[data-a='again'] .bs-rset\").click();true")
+    yield ("js", web, key_js("q"))
+    yield ("js", web, "document.querySelector(\".bs-rtable tr[data-a='mark'] .bs-rset\").click();true")
+    yield ("js", web, key_js("e"))
+    shot(win, "13_remote_setup")
+    keys = yield ("js", web, "document.querySelector(\".bs-rtable tr[data-a='again'] .bs-rkeys\").textContent")
+    check("pressing a remote button records it", keys == "Q", keys)
+    yield ("js", web, click_text_js(".bs-modal button", "Save"))
+    yield ("wait", 300)
+    rm = (common.cfg().get("prefs") or {}).get("remote") or {}
+    check("remote buttons saved to the add-on config", rm.get("again") == ["Q"] and rm.get("mark") == ["E"]
+          and rm.get("down") == ["ArrowDown"], rm)
+    win.busy = None
+    win.close()
+    yield ("wait", 300)
+
     # ---------------------------------------------------------------- reviewer skin, plain cards
     common.set_key("reviewer_skin", True)
     col.decks.select(col.decks.id("Plain Cards"))
@@ -304,6 +332,19 @@ def scenario():
     ok = yield ("until", rweb, "document.getElementById('bs-item').textContent=='Item 2 of 40' && !!document.querySelector('.bs-nav-item.bs-r3')")
     dbg = yield ("js", rweb, "document.getElementById('bs-item').textContent + ' | ' + [].map.call(document.querySelectorAll('.bs-nav-item'),function(x){return x.className}).slice(0,3).join(',')")
     check("next card advances navigator and colours rating", ok, dbg)
+    pr = yield ("js", rweb, "JSON.stringify((window.__bsPrefs||{}).remote||null)")
+    check("saved remote buttons reach the reviewer page", '"Q"' in (pr or ""), pr)
+    en = {s.key().toString(): s.isEnabled() for s in mw.stateShortcuts}
+    check("Anki's own shortcut on a remote key steps aside (E = mark)", en.get("E") is False and en.get("Space") is True, en)
+    revn = col.db.scalar("select count() from revlog")
+    yield ("js", rweb, key_js("q"))
+    yield ("wait", 500)
+    check("remote Again on the question side shows the answer first", mw.reviewer.state == "answer"
+          and col.db.scalar("select count() from revlog") == revn, mw.reviewer.state)
+    yield ("js", rweb, key_js("q"))
+    ok = yield ("until", rweb, "document.getElementById('bs-item').textContent=='Item 3 of 40' && 1")
+    last = col.db.scalar("select ease from revlog order by id desc limit 1")
+    check("remote Again rates the card Again", ok and last == 1 and col.db.scalar("select count() from revlog") == revn + 1, last)
     # typing in notes pauses Anki shortcuts
     yield ("js", rweb, "document.getElementById('bs-b-notes').click();document.querySelector('#bs-notes textarea').focus();true")
     yield ("wait", 900)  # offscreen windows get no focus events; the page's 500 ms focus poll catches it
@@ -312,8 +353,8 @@ def scenario():
     check("Anki shortcuts paused while typing in Notes", en and not any(en), f"{en[:5]} typing={reviewer.S.typing} active={ae}")
     yield ("js", rweb, "document.activeElement.blur();true")
     yield ("wait", 900)
-    en = [s.isEnabled() for s in mw.stateShortcuts]
-    check("Anki shortcuts restored after leaving Notes", en and all(en))
+    en = [s.isEnabled() for s in mw.stateShortcuts if s.key().toString() != "E"]  # E is a remote button now
+    check("Anki shortcuts restored after leaving Notes", en and all(en), [s.key().toString() for s in mw.stateShortcuts if not s.isEnabled()])
     # look back at item 1 read-only
     yield ("js", rweb, "document.getElementById('bs-b-prev').click();true")
     ok = yield ("until", rweb, "!!document.querySelector('.bs-readonly-banner')")
@@ -337,6 +378,12 @@ def scenario():
     seldbg = yield ("until", rweb, "(" + key_js("abcdefghij"[wrong]).replace(";true", "") +
                     ", window.bsimCard && window.bsimCard.selected() === %d ? 'ok' : '')" % wrong)
     check("letter key selects MCQ choice in reviewer", seldbg == "ok", seldbg)
+    nch = yield ("js", rweb, "document.querySelectorAll('#qa .bsim-choice').length")
+    yield ("js", rweb, key_js("ArrowDown"))
+    s1 = yield ("js", rweb, "window.bsimCard.selected()")
+    yield ("js", rweb, key_js("ArrowUp"))
+    s2 = yield ("js", rweb, "window.bsimCard.selected()")
+    check("remote joystick moves the MCQ choice in the reviewer", s1 == (wrong + 1) % nch and s2 == wrong, (s1, s2))
     shot(mw, "09_reviewer_mcq_question")
     mw.reviewer.onEnterKey()
     ok = yield ("until", rweb, "document.getElementById('bsim-result') && document.getElementById('bsim-result').getAttribute('data-correct')")

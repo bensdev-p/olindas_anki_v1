@@ -275,3 +275,13 @@ mark.bs-hl[data-c="strike"] { background: transparent; text-decoration: line-thr
     box-shadow: -6px 0 20px rgba(0, 0, 0, .25); width: min(var(--bs-side-w, 440px), 92vw); }
 }
 @media (prefers-reduced-motion: reduce) { .bs-toast { transition: none; } }
+
+/* ---------- remote setup ---------- */
+.bs-modal-btns button:focus-visible, .bs-modal-btns button:focus { outline: 3px solid #f0b400; outline-offset: 2px; }
+.bs-modal:has(.bs-rtable) { max-width: 720px; }
+.bs-modal-body:has(.bs-rtable) { max-height: 72vh; overflow: auto; }
+.bs-rtable td { vertical-align: middle; padding: 6px 8px; }
+.bs-rtable tr.bs-cur td { background: #fff4d6; color: #4a3a00; }
+.bs-rprompt { background: #22303f; color: #fff; padding: 10px 12px; border-radius: 4px; margin: 8px 0; font-size: 15px; }
+.bs-rprompt .bs-kbd { color: #22303f; }
+.bs-rkeys .bs-kbd { white-space: nowrap; display: inline-block; margin: 1px 0; }

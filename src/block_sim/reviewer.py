@@ -78,6 +78,7 @@ def _apply_shortcuts() -> None:
     paused so A–J / 1–9 pick answer choices (Space/Enter still reveal)."""
     rv = mw.reviewer
     mcq_q = active() and rv.card is not None and rv.state == "question" and _is_mcq(rv.card)
+    remote = _remote_keys() if active() else set()
     for sc in getattr(mw, "stateShortcuts", []) or []:
         try:
             k = sc.key().toString()
@@ -86,12 +87,38 @@ def _apply_shortcuts() -> None:
                 sc.setEnabled(True)
             elif S.typing or S.locked:
                 sc.setEnabled(False)
+            elif k in remote:
+                sc.setEnabled(False)  # a remote button: the page handles it (see _remote)
             elif mcq_q and single:
                 sc.setEnabled(False)
             else:
                 sc.setEnabled(True)
         except Exception:
             pass
+
+
+_QT_NAMES = {"Enter": ("Return", "Enter"), "ArrowUp": ("Up",), "ArrowDown": ("Down",), "ArrowLeft": ("Left",),
+              "ArrowRight": ("Right",), "PageUp": ("PgUp",), "PageDown": ("PgDown",), "Escape": ("Esc",),
+              "Backspace": ("Backspace",), "Delete": ("Del",)}
+
+
+_SAME_AS_ANKI = {"Enter": ("confirm", "next"), "Space": ("confirm", "next"), "1": ("again",), "2": ("hard",),
+                 "3": ("good",), "4": ("easy",)}
+
+
+def _remote_keys() -> set[str]:
+    """Qt names of keys the user gave to remote actions, so Anki's own shortcut on that key steps aside."""
+    m = (common.cfg().get("prefs") or {}).get("remote")
+    out: set[str] = set()
+    if not isinstance(m, dict):
+        return out
+    for action, keys in m.items():
+        for k in keys if isinstance(keys, list) else []:
+            k = str(k)
+            if _SAME_AS_ANKI.get(k) and action in _SAME_AS_ANKI[k]:
+                continue  # Anki's key already does this: keep Anki's shortcut
+            out.update(_QT_NAMES.get(k, (k.upper() if len(k) == 1 else k,)))
+    return out
 
 
 def _is_mcq(card) -> bool:
@@ -175,6 +202,7 @@ def on_will_set_content(web_content, context) -> None:
     web_content.css.append(f"{common.WEB}/shell.css")
     web_content.js.append(f"{common.WEB}/shell.js")
     web_content.js.append(f"{common.WEB}/review.js")
+    web_content.head += common.prefs_script()
 
 
 def on_show_question(card) -> None:
@@ -347,6 +375,28 @@ def _pause(on: bool) -> None:
     push()
 
 
+_EASE = {"again": 1, "hard": 2, "good": 3, "easy": 4}
+
+
+def _remote(action: str) -> None:
+    """A remote button that Anki doesn't bind itself (see web/shell.js REMOTE_ACTIONS)."""
+    r = mw.reviewer
+    if mw.state != "review" or r.card is None or S.readonly is not None:
+        return
+    if action == "confirm":
+        r.onEnterKey()  # question: show answer · answer: rate with the default (suggested) ease
+    elif action in _EASE:
+        if r.state == "question":
+            r._showAnswer()  # rate only after the answer has been seen
+        elif r.state == "answer":
+            r._answerCard(_EASE[action])
+    elif action == "undo":
+        try:
+            mw.undo()
+        except Exception:
+            pass
+
+
 def handle(cmd: str, data: dict) -> Any:
     if cmd == "ready":
         hide_chrome()
@@ -375,6 +425,10 @@ def handle(cmd: str, data: dict) -> Any:
         return True
     if cmd == "pause":
         _pause(bool(data.get("on")))
+        return True
+    if cmd == "remote":
+        a = str(data.get("a"))
+        mw.progress.single_shot(0, lambda: _remote(a))
         return True
     if cmd == "mark":
         mw.reviewer.toggle_mark_on_current_note()

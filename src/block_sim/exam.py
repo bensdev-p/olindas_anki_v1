@@ -239,6 +239,10 @@ def grade(results: list[dict]) -> tuple[int, int, str]:
 def _handle(cmd: str, data: dict, win: "ExamWindow") -> Any:
     st = common.store()
     if cmd == "init":
+        win.ready = True
+        if win.want_remote:
+            win.want_remote = False
+            mw.progress.single_shot(300, win.show_remote_setup)
         return init_payload()
     if cmd == "labs":
         return common.labs_payload()
@@ -355,6 +359,8 @@ class ExamWindow(QDialog):
         self.setWindowTitle("Block Simulator — Test mode")
         self.busy: str | None = None
         self._closing_ok = False
+        self.ready = False
+        self.want_remote = False
         self.web = ExamWebView(self, title="block simulator exam")
         self.web.set_bridge_command(self._on_bridge, self)
         lay = QVBoxLayout(self)
@@ -363,7 +369,11 @@ class ExamWindow(QDialog):
         self.resize(1280, 860)
         self.setMinimumSize(760, 520)
         self.web.stdHtml("", css=[f"{common.WEB}/shell.css", f"{common.WEB}/exam.css"],
-                         js=[f"{common.WEB}/shell.js", f"{common.WEB}/exam.js"], context=self, default_css=False)
+                         js=[f"{common.WEB}/shell.js", f"{common.WEB}/exam.js"], context=self, default_css=False,
+                         head=common.prefs_script())
+
+    def show_remote_setup(self) -> None:
+        self.web.eval("window.BS && BS.remoteSetup()")
 
     def _on_bridge(self, msg: str) -> Any:
         if not msg.startswith("bsim:"):
@@ -426,7 +436,7 @@ class ExamWindow(QDialog):
         super().closeEvent(evt)
 
 
-def open_window() -> None:
+def open_window(remote_setup: bool = False) -> None:
     global _window
     if mw.col is None:
         return
@@ -436,6 +446,15 @@ def open_window() -> None:
     _window.show()
     _window.raise_()
     _window.activateWindow()
+    if remote_setup:
+        if _window.ready:
+            _window.show_remote_setup()
+        else:
+            _window.want_remote = True
+
+
+def open_remote_setup() -> None:
+    open_window(remote_setup=True)
 
 
 # ----------------------------------------------------------------------------- starter questions
