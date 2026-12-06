@@ -7,7 +7,7 @@ Block Simulator turns Anki into something that feels like test day. It has two p
 
 It includes **32 original practice vignettes**, each with an explanation and an educational objective, so Test mode works straight away.
 
-**Demo:** [`docs/block_simulator_demo.mp4`](docs/block_simulator_demo.mp4) (56 s, vertical, no sound, captioned).
+**Demo:** [`docs/block_simulator_demo.mp4`](docs/block_simulator_demo.mp4) (2 min 14 s, vertical 9:16, no sound, captioned).
 
 > Not affiliated with or endorsed by the NBME, FSMB, USMLE, UWorld or AnKing. "USMLE-style" describes the format.
 
